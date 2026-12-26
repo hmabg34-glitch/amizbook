@@ -76,10 +76,54 @@ function creerCarte(ref) {
   };
   const contacter = el("button", "", "✉️ Contacter");
   contacter.hidden = true;
-  actions.append(jaime, commenter, contacter, supprimer);
-  carte.append(badge, titre, entete, texte, actions, zone);
+  const modifier = el("button", "", "✏️");
+  modifier.title = "Modifier";
+  modifier.hidden = true;
+  actions.append(jaime, commenter, contacter, modifier, supprimer);
 
-  const c = { carte, badge, titre, entete, texte, jaime, contacter, supprimer, arret: null };
+  // Formulaire de modification, caché jusqu'au clic sur ✏️.
+  const edition = el("div", "zone"), eTitre = el("input"), eVille = el("input");
+  const eTexte = el("textarea"), valider = el("button", "leger", "Enregistrer");
+  const annuler = el("button", "leger", "Annuler");
+  eTitre.maxLength = 60;
+  eTitre.placeholder = "Service";
+  eVille.maxLength = 40;
+  eVille.placeholder = "Ville";
+  eTexte.rows = 3;
+  for (const champ of [eTitre, eVille, eTexte]) champ.style.marginBottom = "6px";
+  valider.style.marginRight = "8px";
+  edition.hidden = true;
+  edition.append(eTitre, eVille, eTexte, valider, annuler);
+  carte.append(badge, titre, entete, texte, edition, actions, zone);
+
+  const c = { carte, badge, titre, entete, texte, jaime, contacter, modifier, supprimer,
+    data: null, arret: null };
+  const fermer = () => { edition.hidden = true; texte.hidden = false; };
+  annuler.onclick = fermer;
+  modifier.onclick = () => {
+    if (!edition.hidden) return fermer();
+    const service = c.data.type === "service";
+    eTitre.hidden = eVille.hidden = !service;
+    eTitre.value = c.data.titre || "";
+    eVille.value = c.data.ville || "";
+    eTexte.value = c.data.texte;
+    eTexte.maxLength = service ? 400 : 500;
+    edition.hidden = false;
+    texte.hidden = true;
+  };
+  valider.onclick = async () => {
+    const champs = { texte: eTexte.value.trim(), modifie: serverTimestamp() };
+    if (c.data.type === "service") {
+      champs.titre = eTitre.value.trim();
+      champs.ville = eVille.value.trim();
+      if (!champs.titre) return;
+    }
+    if (!champs.texte) return;
+    try {
+      await updateDoc(ref, champs);
+      fermer();
+    } catch (e) { alert("Erreur : " + e.code); }
+  };
   const commentaires = collection(ref, "commentaires");
   commenter.onclick = () => {
     zone.hidden = !zone.hidden;
@@ -138,6 +182,9 @@ onAuthStateChanged(auth, user => {
       c.titre.hidden = !service;
       c.titre.textContent = p.titre || "";
       if (service && p.ville) c.entete.append(" · 📍 " + p.ville);
+      c.data = p;
+      if (p.modifie) c.entete.append(" · modifié");
+      c.modifier.hidden = p.uid !== user.uid;
       c.contacter.hidden = !service || p.uid === user.uid;
       c.contacter.onclick = () => location.href = "prive.html?u=" + encodeURIComponent(p.uid);
       c.carte.dataset.recherche = simple([p.titre, p.ville, p.nom, p.texte].join(" "));
