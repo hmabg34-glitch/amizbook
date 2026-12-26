@@ -49,3 +49,9 @@ if (!document.querySelector('nav a[href="services.html"]')) {
   lien.append("💼", texte);
   onglet.before(lien);
 }
+
+// Permet d'installer ZUNEXA comme une application.
+const manifeste = document.createElement("link");
+manifeste.rel = "manifest";
+manifeste.href = "manifest.json";
+document.head.append(manifeste);

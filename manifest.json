@@ -1,0 +1,16 @@
+{
+  "name": "ZUNEXA",
+  "short_name": "ZUNEXA",
+  "description": "Connecter • Partager • Grandir",
+  "lang": "fr",
+  "id": "./",
+  "start_url": "./fil.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icone.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
