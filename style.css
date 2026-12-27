@@ -67,3 +67,15 @@ body:has(nav a.actif[href="index.html"]) { --dessin: url("data:image/svg+xml,%3C
 body:has(nav a.actif[href="services.html"]) { --dessin: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M9%203h6a2%202%200%200%201%202%202v2h3a2%202%200%200%201%202%202v10a2%202%200%200%201-2%202H4a2%202%200%200%201-2-2V9a2%202%200%200%201%202-2h3V5a2%202%200%200%201%202-2zm0%204h6V5H9z%27/%3E%3C/svg%3E"); }
 body:has(nav a.actif[href="membres.html"]) { --dessin: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%279%27%20cy%3D%278%27%20r%3D%274%27/%3E%3Cpath%20d%3D%27M1.500%2021c0-4.500%203.400-7%207.500-7s7.500%202.500%207.500%207z%27/%3E%3Ccircle%20cx%3D%2717.500%27%20cy%3D%279%27%20r%3D%273%27/%3E%3Cpath%20d%3D%27M17%2013.500c3.300%200%205.800%202%205.800%205.500h-4.500c-.2-2-1-3.800-2.500-5.200z%27/%3E%3C/svg%3E"); }
 body:has(nav a.actif[href="profil.html"]) { --dessin: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%277.500%27%20r%3D%274.500%27/%3E%3Cpath%20d%3D%27M3.500%2021.500c0-5%203.800-8%208.500-8s8.500%203%208.500%208z%27/%3E%3C/svg%3E"); }
+
+/* Les 5 fonctions en haut, sous le titre */
+header { height: 60px; }
+nav { top: 60px; bottom: auto; height: 52px; border-top: 0; border-bottom: 1px solid #dde4f3; }
+nav a { border-bottom: 3px solid transparent; }
+nav a.actif { border-bottom-color: #005ee6; }
+nav a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+nav a::before { width: 27px; height: 27px; margin: 0; }
+nav a.nouveau::after { top: 6px; }
+body:not(.prive) main { padding-top: 66px; }
+body:not(.prive) main.discussion { padding-bottom: 85px; }
+.barre { bottom: 0; }
