@@ -1,7 +1,7 @@
-// Point rouge sur l'onglet Membres quand un message privé n'a pas été lu.
+// Compteurs rouges sur les onglets : 1 à 15, puis « +15 ».
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, collection, query, where, onSnapshot }
+import { getFirestore, collection, doc, query, where, orderBy, limit, onSnapshot, Timestamp }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -15,43 +15,89 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
-const onglet = document.querySelector('nav a[href="membres.html"]');
-
-let arret;
-onAuthStateChanged(getAuth(app), user => {
-  if (arret) arret();
-  if (!user) return;
-  const mes = query(collection(db, "conversations"), where("membres", "array-contains", user.uid));
-  let liste;
-  const verifier = () => {
-    if (!liste) return;
-    const nonLu = liste.docs.some(d => {
-      const c = d.data({ serverTimestamps: "estimate" });
-      const autre = c.membres.find(m => m !== user.uid);
-      let vu = 0;
-      try { vu = Number(localStorage.getItem("vu_" + user.uid + "_" + autre)); } catch (e) {}
-      return c.date.toMillis() > vu;
-    });
-    onglet.classList.toggle("nouveau", nonLu);
-  };
-  arret = onSnapshot(mes, l => { liste = l; verifier(); }, e => console.error(e));
-  // Une conversation vient d'être lue sur cette page ou une autre.
-  addEventListener("vu", verifier);
-  addEventListener("pageshow", verifier);
-});
-
-// Ajoute l'onglet Services sur les pages qui ne l'ont pas encore.
-if (!document.querySelector('nav a[href="services.html"]')) {
-  const lien = document.createElement("a");
-  lien.href = "services.html";
-  const texte = document.createElement("span");
-  texte.textContent = "Services";
-  lien.append(texte);
-  onglet.before(lien);
+const page = location.pathname.split("/").pop() || "index.html";
+const memoire = {};
+const lire = cle => {
+  try { return Number(localStorage.getItem(cle) || memoire[cle] || 0); }
+  catch (e) { return memoire[cle] || 0; }
+};
+const garder = (cle, v) => {
+  memoire[cle] = v;
+  try { localStorage.setItem(cle, v); } catch (e) {}
+};
+function afficher(onglet, n) {
+  const a = document.querySelector('nav a[href="' + onglet + '"]');
+  if (!a) return;
+  if (n > 0) a.dataset.n = n > 15 ? "+15" : n;
+  else delete a.dataset.n;
 }
+const millis = d => d.data({ serverTimestamps: "estimate" }).date.toMillis();
+const depuis = (ref, t) => query(ref, where("date", ">", Timestamp.fromMillis(t)),
+  orderBy("date", "desc"), limit(50));
+const erreur = e => console.error(e);
 
-// Permet d'installer AmizBook comme une application.
-const manifeste = document.createElement("link");
-manifeste.rel = "manifest";
-manifeste.href = "manifest.json";
-if (!document.querySelector('link[rel="manifest"]')) document.head.append(manifeste);
+let arrets = [];
+onAuthStateChanged(getAuth(app), user => {
+  arrets.forEach(a => a());
+  arrets = [];
+  if (!user) return;
+  const moi = user.uid;
+
+  // Discussion, Fil et Services : ce qui est arrivé depuis la dernière visite.
+  function suivre(nom, onglets) {
+    for (const o of onglets) {
+      if (!lire("vu_" + moi + "_" + o.page)) garder("vu_" + moi + "_" + o.page, Date.now());
+    }
+    const debut = Math.min(...onglets.map(o => lire("vu_" + moi + "_" + o.page)));
+    arrets.push(onSnapshot(depuis(collection(db, nom), debut), liste => {
+      for (const o of onglets) {
+        const cle = "vu_" + moi + "_" + o.page;
+        const docs = liste.docs.filter(d => o.garde(d.data()));
+        if (page === o.page && !document.hidden)
+          garder(cle, Math.max(Date.now(), ...docs.map(millis)));
+        const vu = lire(cle);
+        afficher(o.page, docs.filter(d => d.data().uid !== moi && millis(d) > vu).length);
+      }
+    }, erreur));
+  }
+  suivre("messages", [{ page: "index.html", garde: () => true }]);
+  suivre("publications", [
+    { page: "fil.html", garde: () => true },
+    { page: "services.html", garde: m => m.type === "service" }]);
+
+  // Membres : messages privés non lus + demandes d'amis reçues.
+  let demandes = 0;
+  const conversations = new Map();
+  const total = () => afficher("membres.html",
+    demandes + [...conversations.values()].reduce((s, c) => s + c.n, 0));
+
+  arrets.push(onSnapshot(query(collection(db, "amis"), where("membres", "array-contains", moi)), l => {
+    demandes = l.docs.filter(d => d.data().statut === "attente" && d.data().de !== moi).length;
+    total();
+  }, erreur));
+
+  let dernieres = [];
+  function compterPrives() {
+    for (const d of dernieres) {
+      const c = d.data({ serverTimestamps: "estimate" });
+      const autre = c.membres.find(m => m !== moi);
+      const vu = lire("vu_" + moi + "_" + autre);
+      let suivi = conversations.get(d.id);
+      if (suivi && suivi.vu === vu) continue;
+      if (suivi) suivi.arret();
+      suivi = { vu, n: 0, arret: () => {} };
+      conversations.set(d.id, suivi);
+      if (c.date.toMillis() > vu)
+        suivi.arret = onSnapshot(depuis(collection(doc(db, "conversations", d.id), "messages"), vu), l => {
+          suivi.n = l.docs.filter(m => m.data().uid !== moi).length;
+          total();
+        }, erreur);
+    }
+    total();
+  }
+  arrets.push(onSnapshot(query(collection(db, "conversations"), where("membres", "array-contains", moi)),
+    l => { dernieres = l.docs; compterPrives(); }, erreur));
+  arrets.push(() => conversations.forEach(c => c.arret()));
+  addEventListener("vu", compterPrives);
+  addEventListener("pageshow", compterPrives);
+});

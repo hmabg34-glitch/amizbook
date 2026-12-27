@@ -79,3 +79,8 @@ nav a.nouveau::after { top: 6px; }
 body:not(.prive) main { padding-top: 66px; }
 body:not(.prive) main.discussion { padding-bottom: 85px; }
 .barre { bottom: 0; }
+
+/* Compteurs sur les onglets */
+nav a[data-n]::after { content: attr(data-n); position: absolute; top: 4px; left: calc(50% + 7px);
+  min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: #e5243b;
+  color: white; font: 700 11px/19px system-ui, sans-serif; text-align: center; }
