@@ -42,6 +42,20 @@
     .message img.photo { display: block; max-width: 100%; max-height: 320px; border-radius: 12px; }
     .message audio { display: block; width: 220px; max-width: 100%; }
     .message.media { padding: 6px; }
+    .message { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .message img.photo { -webkit-touch-callout: none; }
+    .cite { display: block; border-left: 3px solid currentColor; padding: 2px 8px; margin-bottom: 4px;
+      font-size: 13px; opacity: .75; max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .modifie { font-size: 11px; margin-left: 8px; opacity: .7; }
+    #contexte { position: fixed; left: 0; right: 0; bottom: 66px; display: flex; align-items: center; gap: 8px;
+      padding: 8px 14px; background: #f0f2f5; font-size: 14px; z-index: 3; }
+    #contexte span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #contexte button { background: none; color: #06103a; padding: 4px 10px; }
+    #voile { position: fixed; inset: 0; background: #0006; display: flex; align-items: flex-end; z-index: 5; }
+    #menu { width: 100%; background: white; border-radius: 18px 18px 0 0; padding: 8px; }
+    #menu button { display: block; width: 100%; background: none; color: #06103a; text-align: left; padding: 14px 16px; }
+    #menu button.rouge { color: #d11a2a; }
+    #contexte[hidden], #voile[hidden] { display: none; }
   </style>
   <link rel="manifest" href="manifest.json">
 </head>
@@ -62,6 +76,8 @@
     </div>
     <div id="messages"></div>
   </main>
+  <div id="contexte" hidden><span></span><button type="button" aria-label="Annuler">✕</button></div>
+  <div id="voile" hidden><div id="menu"></div></div>
   <div class="barre">
     <label class="outil" id="bphoto" aria-label="Envoyer une photo">
       <svg viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 16h14l-4.5-6-3.500 4.500-2.500-3zM8.500 10a1.800 1.800 0 1 0 0-3.600 1.800 1.800 0 0 0 0 3.600z"/></svg>
@@ -87,7 +103,8 @@
     import { getAuth, onAuthStateChanged }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
     import { getFirestore, collection, doc, getDoc, query, orderBy, limitToLast,
-      onSnapshot, serverTimestamp, writeBatch, setDoc }
+      onSnapshot, serverTimestamp, writeBatch, setDoc,
+      updateDoc, deleteDoc, arrayUnion }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -139,6 +156,82 @@
 
       // conversations/…/lus/<membre> : la dernière fois que ce membre a ouvert la discussion.
       let docs = [], luParAutre = 0, dernierRecu = 0;
+      // Messages retirés « pour moi », réponse ou modification en cours.
+      let caches = new Set(), reponseA = null, modification = null, ouvertA = 0;
+
+      const resume = d => d.data().genre === "photo" ? "📷 Photo"
+        : d.data().genre === "audio" ? "🎤 Message vocal" : d.data().texte;
+
+      function fermerContexte() {
+        if (modification) { $("texte").value = ""; icone(); }
+        reponseA = modification = null;
+        $("contexte").hidden = true;
+        $("bphoto").hidden = $("micro").hidden = false;
+      }
+      function ouvrirContexte(texte) {
+        $("contexte").querySelector("span").textContent = texte;
+        $("contexte").hidden = false;
+        $("texte").focus();
+      }
+      $("contexte").querySelector("button").onclick = fermerContexte;
+
+      const dernierTexte = async (d, texte) => {
+        if (docs.length && docs[docs.length - 1].id === d.id)
+          await updateDoc(conversation, { dernier: texte });
+      };
+
+      function menu(d) {
+        const moi = d.data().uid === user.uid;
+        const choix = [["↩️ Répondre", () => {
+          fermerContexte();
+          reponseA = d.id;
+          ouvrirContexte("Réponse à : " + resume(d));
+        }]];
+        if (moi && !d.data().media) choix.push(["✏️ Modifier", () => {
+          fermerContexte();
+          modification = d;
+          $("texte").value = d.data().texte;
+          $("bphoto").hidden = $("micro").hidden = true;
+          icone();
+          ouvrirContexte("Modification du message");
+        }]);
+        choix.push(["🗑️ Supprimer pour moi", () =>
+          setDoc(doc(conversation, "caches", user.uid), { ids: arrayUnion(d.id) }, { merge: true }), "rouge"]);
+        if (moi) choix.push(["🚫 Supprimer pour tout le monde", async () => {
+          if (!confirm("Supprimer ce message pour vous deux ?")) return;
+          await dernierTexte(d, "🚫 Message supprimé");
+          await deleteDoc(d.ref);
+        }, "rouge"]);
+        choix.push(["Annuler", () => {}]);
+        $("menu").replaceChildren(...choix.map(([nom, action, classe]) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = nom;
+          if (classe) b.className = classe;
+          b.onclick = async () => {
+            $("voile").hidden = true;
+            try { await action(); }
+            catch (e) { erreur(e); }
+          };
+          return b;
+        }));
+        ouvertA = Date.now();
+        $("voile").hidden = false;
+        navigator.vibrate?.(30);
+      }
+      $("voile").onclick = ev => {
+        if (ev.target === $("voile") && Date.now() - ouvertA > 500) $("voile").hidden = true;
+      };
+
+      function appuiLong(bulle, d) {
+        let minuteur, x = 0, y = 0;
+        const stop = () => clearTimeout(minuteur);
+        const ouvrir = () => { stop(); if ($("voile").hidden) menu(d); };
+        bulle.onpointerdown = ev => { x = ev.clientX; y = ev.clientY; stop(); minuteur = setTimeout(ouvrir, 500); };
+        bulle.onpointermove = ev => { if (Math.hypot(ev.clientX - x, ev.clientY - y) > 10) stop(); };
+        bulle.onpointerup = bulle.onpointercancel = bulle.onpointerleave = stop;
+        bulle.oncontextmenu = ev => { ev.preventDefault(); ouvrir(); };
+      }
       function marquerLu() {
         const recus = docs.filter(d => d.data().uid !== user.uid);
         if (!recus.length || document.hidden) return;
@@ -169,7 +262,7 @@
       }
 
       function dessiner() {
-        $("messages").replaceChildren(...docs.map(d => {
+        $("messages").replaceChildren(...docs.filter(d => !caches.has(d.id)).map(d => {
           const m = d.data({ serverTimestamps: "estimate" });
           const bulle = document.createElement("div");
           bulle.className = m.uid === user.uid ? "message moi" : "message";
@@ -178,6 +271,20 @@
             bulle.classList.add("media");
             bulle.append(piece);
           } else bulle.textContent = m.texte;
+          if (m.reponse) {
+            const cite = document.createElement("span");
+            cite.className = "cite";
+            const origine = docs.find(o => o.id === m.reponse && !caches.has(o.id));
+            cite.textContent = origine ? resume(origine) : "Message indisponible";
+            bulle.prepend(cite);
+          }
+          if (m.modifie) {
+            const marque = document.createElement("span");
+            marque.className = "modifie";
+            marque.textContent = "modifié";
+            bulle.append(marque);
+          }
+          appuiLong(bulle, d);
           if (m.uid === user.uid) {
             const lu = m.date.toMillis() <= luParAutre;
             const coche = document.createElement("span");
@@ -200,9 +307,13 @@
       onSnapshot(query(messages, orderBy("date"), limitToLast(50)), { includeMetadataChanges: true }, liste => {
         docs = liste.docs;
         dessiner();
-        scrollTo(0, document.body.scrollHeight);
+        if (liste.docChanges().some(c => c.type === "added")) scrollTo(0, document.body.scrollHeight);
         marquerLu();
       }, erreur);
+      onSnapshot(doc(conversation, "caches", user.uid), fiche => {
+        caches = new Set(fiche.data()?.ids || []);
+        dessiner();
+      }, e => console.error(e));
       onSnapshot(doc(conversation, "lus", autre), fiche => {
         if (!fiche.exists()) return;
         luParAutre = fiche.data({ serverTimestamps: "estimate" }).date.toMillis();
@@ -211,6 +322,8 @@
 
       async function expedier(texte, extra) {
         const lot = writeBatch(db);
+        if (reponseA) extra = { ...extra, reponse: reponseA };
+        fermerContexte();
         lot.set(conversation, { membres, dernier: texte, date: serverTimestamp() });
         lot.set(doc(messages), { uid: user.uid, texte, ...extra, date: serverTimestamp() });
         try { await lot.commit(); return true; }
@@ -292,6 +405,16 @@
 
       $("envoyer").onclick = async () => {
         if (magneto) return finir(true);
+        if (modification) {
+          const d = modification, nouveau = $("texte").value.trim();
+          if (!nouveau) return;
+          try {
+            await updateDoc(d.ref, { texte: nouveau, modifie: serverTimestamp() });
+            await dernierTexte(d, nouveau);
+            fermerContexte();
+          } catch (e) { erreur(e); }
+          return;
+        }
         const texte = $("texte").value.trim() || "👍";
         $("texte").value = "";
         icone();
