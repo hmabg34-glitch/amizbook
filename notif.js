@@ -46,12 +46,12 @@ if (!document.querySelector('nav a[href="services.html"]')) {
   lien.href = "services.html";
   const texte = document.createElement("span");
   texte.textContent = "Services";
-  lien.append("💼", texte);
+  lien.append(texte);
   onglet.before(lien);
 }
 
-// Permet d'installer ZUNEXA comme une application.
+// Permet d'installer AmizBook comme une application.
 const manifeste = document.createElement("link");
 manifeste.rel = "manifest";
 manifeste.href = "manifest.json";
-document.head.append(manifeste);
+if (!document.querySelector('link[rel="manifest"]')) document.head.append(manifeste);

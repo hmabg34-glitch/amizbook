@@ -35,3 +35,35 @@ nav a.actif { color: #005ee6; font-weight: 700; }
 nav a { position: relative; }
 nav a.nouveau::after { content: ""; position: absolute; top: 8px; left: calc(50% + 9px);
   width: 11px; height: 11px; border-radius: 50%; background: #e5243b; border: 2px solid white; }
+
+/* AmizBook */
+header strong { letter-spacing: 1px; color: #06103a; }
+header strong b { color: #0a55e8; }
+header img { border-radius: 9px; }
+nav a::before { content: ""; width: 25px; height: 25px; margin-bottom: 2px; background: currentColor;
+  -webkit-mask: var(--icone) center / contain no-repeat; mask: var(--icone) center / contain no-repeat; }
+nav a.nouveau::after { top: 4px; }
+.accueil img { max-width: 300px; }
+nav a[href="fil.html"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%203%202%2011h3v10h5v-6h4v6h5V11h3z%27/%3E%3C/svg%3E"); }
+nav a[href="index.html"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%203C6.5%203%202%206.8%202%2011.500c0%202.500%201.300%204.700%203.300%206.200L4.500%2021.500l4.300-2.100c1%20.3%202.100.6%203.200.6%205.500%200%2010-3.800%2010-8.500S17.500%203%2012%203z%27/%3E%3C/svg%3E"); }
+nav a[href="services.html"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M9%203h6a2%202%200%200%201%202%202v2h3a2%202%200%200%201%202%202v10a2%202%200%200%201-2%202H4a2%202%200%200%201-2-2V9a2%202%200%200%201%202-2h3V5a2%202%200%200%201%202-2zm0%204h6V5H9z%27/%3E%3C/svg%3E"); }
+nav a[href="membres.html"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%279%27%20cy%3D%278%27%20r%3D%274%27/%3E%3Cpath%20d%3D%27M1.500%2021c0-4.500%203.400-7%207.500-7s7.500%202.500%207.500%207z%27/%3E%3Ccircle%20cx%3D%2717.500%27%20cy%3D%279%27%20r%3D%273%27/%3E%3Cpath%20d%3D%27M17%2013.500c3.300%200%205.800%202%205.800%205.500h-4.500c-.2-2-1-3.800-2.500-5.200z%27/%3E%3C/svg%3E"); }
+nav a[href="profil.html"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%277.500%27%20r%3D%274.500%27/%3E%3Cpath%20d%3D%27M3.500%2021.500c0-5%203.800-8%208.500-8s8.500%203%208.500%208z%27/%3E%3C/svg%3E"); }
+
+/* Discussions : fond blanc, bulles grises et bleues */
+body.chat { background: white; }
+.message { background: #f0f2f5; box-shadow: none; }
+.message.moi { background: #0a66ff; }
+.chat .barre { background: white; border-top: 1px solid #e4e6eb; align-items: center; }
+.chat .barre input { background: #f0f2f5; border: 0; }
+
+/* Grand dessin discret en arrière-plan de chaque fonction */
+body:not(.prive):has(nav a.actif)::before { content: ""; position: fixed; z-index: -1; pointer-events: none;
+  left: 50%; top: 55%; width: 260px; height: 260px; transform: translate(-50%, -50%);
+  background: #0a55e8; opacity: .08; -webkit-mask: var(--dessin) center / contain no-repeat;
+  mask: var(--dessin) center / contain no-repeat; }
+body:has(nav a.actif[href="fil.html"]) { --dessin: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%203%202%2011h3v10h5v-6h4v6h5V11h3z%27/%3E%3C/svg%3E"); }
+body:has(nav a.actif[href="index.html"]) { --dessin: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%203C6.5%203%202%206.8%202%2011.500c0%202.500%201.300%204.700%203.300%206.200L4.500%2021.500l4.300-2.100c1%20.3%202.100.6%203.200.6%205.500%200%2010-3.800%2010-8.500S17.500%203%2012%203z%27/%3E%3C/svg%3E"); }
+body:has(nav a.actif[href="services.html"]) { --dessin: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M9%203h6a2%202%200%200%201%202%202v2h3a2%202%200%200%201%202%202v10a2%202%200%200%201-2%202H4a2%202%200%200%201-2-2V9a2%202%200%200%201%202-2h3V5a2%202%200%200%201%202-2zm0%204h6V5H9z%27/%3E%3C/svg%3E"); }
+body:has(nav a.actif[href="membres.html"]) { --dessin: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%279%27%20cy%3D%278%27%20r%3D%274%27/%3E%3Cpath%20d%3D%27M1.500%2021c0-4.500%203.400-7%207.500-7s7.500%202.500%207.500%207z%27/%3E%3Ccircle%20cx%3D%2717.500%27%20cy%3D%279%27%20r%3D%273%27/%3E%3Cpath%20d%3D%27M17%2013.500c3.300%200%205.800%202%205.800%205.500h-4.500c-.2-2-1-3.800-2.500-5.200z%27/%3E%3C/svg%3E"); }
+body:has(nav a.actif[href="profil.html"]) { --dessin: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%277.500%27%20r%3D%274.500%27/%3E%3Cpath%20d%3D%27M3.500%2021.500c0-5%203.800-8%208.500-8s8.500%203%208.500%208z%27/%3E%3C/svg%3E"); }
