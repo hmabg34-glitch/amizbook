@@ -33,6 +33,15 @@
       background: none; color: #0a66ff; font-size: 26px; }
     .coche { font-size: 12px; margin-left: 8px; opacity: .85; white-space: nowrap; }
     .coche.lu { color: #7ff3ff; opacity: 1; font-weight: 700; }
+    .barre { gap: 4px; }
+    .barre button.outil, .barre label.outil { flex: none; width: 38px; height: 46px; display: flex;
+      align-items: center; justify-content: center; color: #0a66ff; }
+    .outil svg { width: 28px; height: 28px; fill: currentColor; }
+    .barre [hidden] { display: none !important; }
+    #chrono { flex: 1; color: #e5243b; font-weight: 700; padding-left: 8px; }
+    .message img.photo { display: block; max-width: 100%; max-height: 320px; border-radius: 12px; }
+    .message audio { display: block; width: 220px; max-width: 100%; }
+    .message.media { padding: 6px; }
   </style>
   <link rel="manifest" href="manifest.json">
 </head>
@@ -54,6 +63,15 @@
     <div id="messages"></div>
   </main>
   <div class="barre">
+    <label class="outil" id="bphoto" aria-label="Envoyer une photo">
+      <svg viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 16h14l-4.5-6-3.500 4.500-2.500-3zM8.500 10a1.800 1.800 0 1 0 0-3.600 1.800 1.800 0 0 0 0 3.600z"/></svg>
+      <input id="photo" type="file" accept="image/*" hidden>
+    </label>
+    <button id="micro" class="outil" type="button" aria-label="Message vocal">
+      <svg viewBox="0 0 24 24"><path d="M12 15a3.500 3.500 0 0 0 3.500-3.500v-6a3.500 3.500 0 0 0-7 0v6A3.500 3.500 0 0 0 12 15zm6-3.500h2a8 8 0 0 1-7 7.900V22h-2v-2.600a8 8 0 0 1-7-7.900h2a6 6 0 0 0 12 0z"/></svg>
+    </button>
+    <button id="annuler" class="outil" type="button" aria-label="Annuler le vocal" hidden>✕</button>
+    <span id="chrono" hidden></span>
     <input id="texte" maxlength="500" placeholder="Message">
     <button id="envoyer" aria-label="Envoyer">👍</button>
   </div>
@@ -132,12 +150,34 @@
       }
       document.addEventListener("visibilitychange", marquerLu);
 
+      // Les photos et vocaux sont gardés : un vocal en cours d'écoute n'est pas coupé.
+      const medias = new Map();
+      function media(id, m) {
+        if (!medias.has(id)) {
+          const photo = m.genre === "photo";
+          if (!String(m.media).startsWith(photo ? "data:image/" : "data:audio/")) return null;
+          const e = document.createElement(photo ? "img" : "audio");
+          if (photo) {
+            e.className = "photo";
+            e.alt = "Photo";
+            e.onload = () => scrollTo(0, document.body.scrollHeight);
+          } else e.controls = true;
+          e.src = m.media;
+          medias.set(id, e);
+        }
+        return medias.get(id);
+      }
+
       function dessiner() {
         $("messages").replaceChildren(...docs.map(d => {
           const m = d.data({ serverTimestamps: "estimate" });
           const bulle = document.createElement("div");
           bulle.className = m.uid === user.uid ? "message moi" : "message";
-          bulle.textContent = m.texte;
+          const piece = m.media ? media(d.id, m) : null;
+          if (piece) {
+            bulle.classList.add("media");
+            bulle.append(piece);
+          } else bulle.textContent = m.texte;
           if (m.uid === user.uid) {
             const lu = m.date.toMillis() <= luParAutre;
             const coche = document.createElement("span");
@@ -169,15 +209,93 @@
         dessiner();
       }, e => console.error(e));
 
+      async function expedier(texte, extra) {
+        const lot = writeBatch(db);
+        lot.set(conversation, { membres, dernier: texte, date: serverTimestamp() });
+        lot.set(doc(messages), { uid: user.uid, texte, ...extra, date: serverTimestamp() });
+        try { await lot.commit(); return true; }
+        catch (e) { erreur(e); return false; }
+      }
+
+      // Photo : réduite à 900 pixels avant l'envoi.
+      $("photo").onchange = async () => {
+        const fichier = $("photo").files[0];
+        $("photo").value = "";
+        if (!fichier) return;
+        let media;
+        try {
+          const image = await createImageBitmap(fichier);
+          const echelle = Math.min(1, 900 / Math.max(image.width, image.height));
+          const toile = document.createElement("canvas");
+          toile.width = Math.round(image.width * echelle);
+          toile.height = Math.round(image.height * echelle);
+          const dessin = toile.getContext("2d");
+          dessin.fillStyle = "white";
+          dessin.fillRect(0, 0, toile.width, toile.height);
+          dessin.drawImage(image, 0, 0, toile.width, toile.height);
+          let qualite = 0.75;
+          do { media = toile.toDataURL("image/jpeg", qualite); qualite -= 0.15; }
+          while (media.length > 600000 && qualite > 0.2);
+        } catch (e) { alert("Impossible de lire cette photo."); return; }
+        if (media.length > 700000) return alert("Cette photo est trop lourde.");
+        await expedier("📷 Photo", { genre: "photo", media });
+      };
+
+      // Vocal : 60 secondes au maximum.
+      let magneto = null, garder = false, minuteur, occupe = false;
+      function modeVocal(actif) {
+        for (const id of ["bphoto", "micro", "texte"]) $(id).hidden = actif;
+        $("annuler").hidden = $("chrono").hidden = !actif;
+        if (actif) $("envoyer").textContent = "➤"; else icone();
+      }
+      function finir(envoyer) {
+        if (!magneto || magneto.state === "inactive") return;
+        garder = envoyer;
+        magneto.stop();
+      }
+      $("micro").onclick = async () => {
+        if (occupe || magneto) return;
+        occupe = true;
+        let flux;
+        try { flux = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+        catch (e) { alert("Autorise le micro pour enregistrer un vocal."); return; }
+        finally { occupe = false; }
+        const morceaux = [];
+        magneto = new MediaRecorder(flux, { audioBitsPerSecond: 24000 });
+        magneto.ondataavailable = ev => morceaux.push(ev.data);
+        magneto.onstop = () => {
+          clearInterval(minuteur);
+          flux.getTracks().forEach(t => t.stop());
+          const type = magneto.mimeType || "audio/webm";
+          magneto = null;
+          modeVocal(false);
+          if (!garder) return;
+          const lecteur = new FileReader();
+          lecteur.onload = () => {
+            if (lecteur.result.length > 700000) return alert("Vocal trop long.");
+            expedier("🎤 Message vocal", { genre: "audio", media: lecteur.result });
+          };
+          lecteur.readAsDataURL(new Blob(morceaux, { type }));
+        };
+        magneto.start();
+        modeVocal(true);
+        let s = 0;
+        $("chrono").textContent = "⏺ 0:00";
+        minuteur = setInterval(() => {
+          s++;
+          $("chrono").textContent = "⏺ " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+          if (s >= 60) finir(true);
+        }, 1000);
+      };
+      $("annuler").onclick = () => finir(false);
+      addEventListener("pagehide", () => finir(false));
+
       $("envoyer").onclick = async () => {
+        if (magneto) return finir(true);
         const texte = $("texte").value.trim() || "👍";
         $("texte").value = "";
         icone();
-        const lot = writeBatch(db);
-        lot.set(conversation, { membres, dernier: texte, date: serverTimestamp() });
-        lot.set(doc(messages), { uid: user.uid, texte, date: serverTimestamp() });
-        try { await lot.commit(); }
-        catch (e) { $("texte").value = texte; icone(); erreur(e); }
+        if (!await expedier(texte)) { $("texte").value = texte; icone(); }
       };
 
       $("voir").href = "profil.html?u=" + encodeURIComponent(autre);
