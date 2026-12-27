@@ -9,20 +9,33 @@
   <link rel="apple-touch-icon" href="icone.png?v=12">
   <link rel="stylesheet" href="style.css?v=12">
   <link rel="manifest" href="manifest.json">
+  <style>
+    .ligne { display: flex; align-items: center; gap: 12px; background: white; border-radius: 16px;
+      padding: 12px 14px; margin-bottom: 8px; text-decoration: none; color: inherit; box-shadow: 0 1px 4px #0001; }
+    .rond { width: 48px; height: 48px; flex: none; border-radius: 50%; overflow: hidden; display: flex;
+      align-items: center; justify-content: center; background: #0a66ff; color: white; font-size: 22px; font-weight: 700; }
+    .rond img { width: 100%; height: 100%; object-fit: cover; }
+    .corps { flex: 1; min-width: 0; }
+    .corps small { display: block; color: #6b7494; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .nonlu small { color: #06103a; font-weight: 700; }
+    .nonlu::after, #salon[data-n]::after { content: "●"; color: #e5243b; font-size: 18px; }
+    #salon[data-n]::after { content: attr(data-n); background: #e5243b; color: white; border-radius: 12px;
+      font-size: 12px; font-weight: 700; padding: 3px 8px; }
+  </style>
 </head>
-<body class="chat">
+<body>
   <header>
     <img src="icone.png?v=12" alt="">
     <strong>AMIZ<b>BOOK</b></strong>
     <button id="sortir" class="leger">Quitter</button>
   </header>
-  <main class="discussion">
-    <div id="messages"></div>
+  <main>
+    <a id="salon" class="ligne" href="salon.html">
+      <div class="rond">🌍</div>
+      <div class="corps"><strong>Salon commun</strong><small>Tous les membres</small></div>
+    </a>
+    <div id="conversations"></div>
   </main>
-  <div class="barre">
-    <input id="texte" maxlength="500" placeholder="Écris un message">
-    <button id="envoyer">Envoyer</button>
-  </div>
   <nav>
     <a href="fil.html"><span>Fil</span></a>
     <a href="index.html" class="actif"><span>Discussion</span></a>
@@ -34,8 +47,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
     import { getAuth, onAuthStateChanged, signOut }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, collection, addDoc, query, orderBy, limitToLast,
-      onSnapshot, serverTimestamp, deleteDoc }
+    import { getFirestore, doc, getDoc, setDoc, collection, query, where, onSnapshot }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -49,8 +61,9 @@
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
-    const messages = collection(getFirestore(app), "messages");
+    const db = getFirestore(app);
     const $ = id => document.getElementById(id);
+    const erreur = e => { if (auth.currentUser) alert("Erreur : " + e.code); };
 
     // Chaque membre reçoit une fiche dès sa première visite.
     async function creerFiche(db, user) {
@@ -60,56 +73,59 @@
         metier: "", ville: "", apropos: "" });
     }
 
-    const ADMINS = ["y2gephwmR9eVMhOZr0x9ehMDrPA3", "8GzY5r9dVwMbvHUMPVhkjPmOrPH2"];
-    function boutonSupprimer(ref, question) {
-      const b = document.createElement("button");
-      b.textContent = "🗑️";
-      b.title = "Supprimer (admin)";
-      b.style.cssText = "background:none;padding:0 0 0 10px;margin:0;width:auto;display:inline";
-      b.onclick = async () => {
-        if (!confirm(question)) return;
-        try { await deleteDoc(ref); }
-        catch (e) { alert("Erreur : " + e.code); }
-      };
-      return b;
+    const profils = new Map();
+    async function profil(uid) {
+      if (!profils.has(uid)) profils.set(uid, (await getDoc(doc(db, "profils", uid))).data() || {});
+      return profils.get(uid);
     }
 
-    let arret;
+    let arret, docs, moi;
+    async function dessiner() {
+      if (!docs) return;
+      const triees = docs.map(d => d.data({ serverTimestamps: "estimate" }))
+        .sort((a, b) => b.date.toMillis() - a.date.toMillis());
+      const lignes = await Promise.all(triees.map(async c => {
+        const autre = c.membres.find(m => m !== moi);
+        const p = await profil(autre);
+        let vu = 0;
+        try { vu = Number(localStorage.getItem("vu_" + moi + "_" + autre)); } catch (e) {}
+        const a = document.createElement("a");
+        a.className = "ligne" + (c.date.toMillis() > vu ? " nonlu" : "");
+        a.href = "prive.html?u=" + encodeURIComponent(autre);
+        const rond = document.createElement("div");
+        rond.className = "rond";
+        if (p.photo) {
+          const img = document.createElement("img");
+          img.src = p.photo;
+          img.alt = "";
+          rond.append(img);
+        } else rond.textContent = (Array.from(p.nom || "?")[0]).toUpperCase();
+        const corps = document.createElement("div");
+        corps.className = "corps";
+        const nom = document.createElement("strong");
+        nom.textContent = p.nom || "Membre";
+        const dernier = document.createElement("small");
+        dernier.textContent = c.dernier;
+        corps.append(nom, dernier);
+        a.append(rond, corps);
+        return a;
+      }));
+      $("conversations").replaceChildren(...lignes);
+      if (!lignes.length)
+        $("conversations").textContent = "Pas encore de message privé. Ouvre Membres, touche un nom, puis Écrire.";
+    }
+    addEventListener("pageshow", () => dessiner().catch(erreur));
+
     onAuthStateChanged(auth, user => {
       if (arret) arret();
       if (!user) { location.href = "Connexion.html"; return; }
-      creerFiche(getFirestore(app), user).catch(e => console.error(e));
-
-      arret = onSnapshot(query(messages, orderBy("date"), limitToLast(50)), liste => {
-        $("messages").replaceChildren(...liste.docs.map(doc => {
-          const m = doc.data();
-          const bulle = document.createElement("div");
-          bulle.className = m.uid === user.uid ? "message moi" : "message";
-          const lien = document.createElement("a");
-          lien.href = "profil.html?u=" + encodeURIComponent(m.uid);
-          lien.textContent = m.nom;
-          lien.style.cssText = "color:inherit;font-weight:700;text-decoration:none";
-          bulle.append(lien, " : " + m.texte);
-          if (ADMINS.includes(user.uid)) bulle.append(boutonSupprimer(doc.ref, "Supprimer ce message ?"));
-          return bulle;
-        }));
-        scrollTo(0, document.body.scrollHeight);
-      }, e => { if (auth.currentUser) alert("Erreur : " + e.code); });
+      moi = user.uid;
+      creerFiche(db, user).catch(e => console.error(e));
+      arret = onSnapshot(query(collection(db, "conversations"), where("membres", "array-contains", moi)),
+        l => { docs = l.docs; dessiner().catch(erreur); }, erreur);
     });
 
     $("sortir").onclick = () => signOut(auth);
-
-    $("envoyer").onclick = async () => {
-      const texte = $("texte").value.trim();
-      const user = auth.currentUser;
-      if (!texte || !user) return;
-      $("texte").value = "";
-      try {
-        await addDoc(messages, { uid: user.uid,
-          nom: user.displayName || user.email.split("@")[0].slice(0, 30),
-          texte, date: serverTimestamp() });
-      } catch (e) { alert("Erreur : " + e.code); }
-    };
   </script>
   <script type="module" src="notif.js"></script>
 </body>

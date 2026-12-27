@@ -31,12 +31,14 @@
     .rang .message { margin-right: auto; }
     .barre button { flex: none; width: 46px; height: 46px; padding: 0; border-radius: 50%;
       background: none; color: #0a66ff; font-size: 26px; }
+    .coche { font-size: 12px; margin-left: 8px; opacity: .85; white-space: nowrap; }
+    .coche.lu { color: #7ff3ff; opacity: 1; font-weight: 700; }
   </style>
   <link rel="manifest" href="manifest.json">
 </head>
 <body class="chat prive">
   <header>
-    <a class="retour" href="membres.html" aria-label="Retour">‹</a>
+    <a class="retour" href="index.html" aria-label="Retour">‹</a>
     <div class="rond" data-avatar></div>
     <div class="qui"><strong id="titre">Membre</strong><small id="sous"></small></div>
   </header>
@@ -67,7 +69,7 @@
     import { getAuth, onAuthStateChanged }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
     import { getFirestore, collection, doc, getDoc, query, orderBy, limitToLast,
-      onSnapshot, serverTimestamp, writeBatch }
+      onSnapshot, serverTimestamp, writeBatch, setDoc }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -117,13 +119,34 @@
         dispatchEvent(new Event("vu"));
       }, erreur);
 
-      onSnapshot(query(messages, orderBy("date"), limitToLast(50)), liste => {
-        $("messages").replaceChildren(...liste.docs.map(d => {
-          const m = d.data();
+      // conversations/…/lus/<membre> : la dernière fois que ce membre a ouvert la discussion.
+      let docs = [], luParAutre = 0, dernierRecu = 0;
+      function marquerLu() {
+        const recus = docs.filter(d => d.data().uid !== user.uid);
+        if (!recus.length || document.hidden) return;
+        const date = recus[recus.length - 1].data({ serverTimestamps: "estimate" }).date.toMillis();
+        if (date <= dernierRecu) return;
+        dernierRecu = date;
+        setDoc(doc(conversation, "lus", user.uid), { date: serverTimestamp() })
+          .catch(e => { dernierRecu = 0; console.error(e); });
+      }
+      document.addEventListener("visibilitychange", marquerLu);
+
+      function dessiner() {
+        $("messages").replaceChildren(...docs.map(d => {
+          const m = d.data({ serverTimestamps: "estimate" });
           const bulle = document.createElement("div");
           bulle.className = m.uid === user.uid ? "message moi" : "message";
           bulle.textContent = m.texte;
-          if (m.uid === user.uid) return bulle;
+          if (m.uid === user.uid) {
+            const lu = m.date.toMillis() <= luParAutre;
+            const coche = document.createElement("span");
+            coche.className = "coche" + (lu ? " lu" : "");
+            // 🕓 pas encore parti, ✓ envoyé, ✓✓ discussion ouverte par l'autre.
+            coche.textContent = d.metadata.hasPendingWrites ? "🕓" : lu ? "✓✓" : "✓";
+            bulle.append(coche);
+            return bulle;
+          }
           const rang = document.createElement("div");
           rang.className = "rang";
           const rond = document.createElement("div");
@@ -132,8 +155,19 @@
           rang.append(rond, bulle);
           return rang;
         }));
+      }
+
+      onSnapshot(query(messages, orderBy("date"), limitToLast(50)), { includeMetadataChanges: true }, liste => {
+        docs = liste.docs;
+        dessiner();
         scrollTo(0, document.body.scrollHeight);
+        marquerLu();
       }, erreur);
+      onSnapshot(doc(conversation, "lus", autre), fiche => {
+        if (!fiche.exists()) return;
+        luParAutre = fiche.data({ serverTimestamps: "estimate" }).date.toMillis();
+        dessiner();
+      }, e => console.error(e));
 
       $("envoyer").onclick = async () => {
         const texte = $("texte").value.trim() || "👍";

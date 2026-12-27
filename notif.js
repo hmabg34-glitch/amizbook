@@ -43,6 +43,19 @@ onAuthStateChanged(getAuth(app), user => {
   if (!user) return;
   const moi = user.uid;
 
+  // Discussion : salon commun + messages privés. Membres : demandes d'amis.
+  let demandes = 0, salon = 0;
+  const conversations = new Map();
+  function total() {
+    afficher("index.html", salon + [...conversations.values()].reduce((s, c) => s + c.n, 0));
+    afficher("membres.html", demandes);
+    const ligne = document.getElementById("salon");
+    if (ligne) {
+      if (salon) ligne.dataset.n = salon > 15 ? "+15" : salon;
+      else delete ligne.dataset.n;
+    }
+  }
+
   // Discussion, Fil et Services : ce qui est arrivé depuis la dernière visite.
   function suivre(nom, onglets) {
     for (const o of onglets) {
@@ -53,23 +66,19 @@ onAuthStateChanged(getAuth(app), user => {
       for (const o of onglets) {
         const cle = "vu_" + moi + "_" + o.page;
         const docs = liste.docs.filter(d => o.garde(d.data()));
-        if (page === o.page && !document.hidden)
+        if (page === (o.vuSur || o.page) && !document.hidden)
           garder(cle, Math.max(Date.now(), ...docs.map(millis)));
         const vu = lire(cle);
-        afficher(o.page, docs.filter(d => d.data().uid !== moi && millis(d) > vu).length);
+        const n = docs.filter(d => d.data().uid !== moi && millis(d) > vu).length;
+        if (o.page === "index.html") { salon = n; total(); }
+        else afficher(o.page, n);
       }
     }, erreur));
   }
-  suivre("messages", [{ page: "index.html", garde: () => true }]);
+  suivre("messages", [{ page: "index.html", vuSur: "salon.html", garde: () => true }]);
   suivre("publications", [
     { page: "fil.html", garde: () => true },
     { page: "services.html", garde: m => m.type === "service" }]);
-
-  // Membres : messages privés non lus + demandes d'amis reçues.
-  let demandes = 0;
-  const conversations = new Map();
-  const total = () => afficher("membres.html",
-    demandes + [...conversations.values()].reduce((s, c) => s + c.n, 0));
 
   arrets.push(onSnapshot(query(collection(db, "amis"), where("membres", "array-contains", moi)), l => {
     demandes = l.docs.filter(d => d.data().statut === "attente" && d.data().de !== moi).length;

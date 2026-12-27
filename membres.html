@@ -24,8 +24,6 @@
     <strong>AMIZ<b>BOOK</b></strong>
   </header>
   <main>
-    <h3>✉️ Mes messages</h3>
-    <div id="conversations"></div>
     <h3>👥 Membres</h3>
     <input id="recherche" type="search" placeholder="🔎 Nom, métier ou ville" style="margin-bottom:10px">
     <div id="membres"></div>
@@ -42,7 +40,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
     import { getAuth, onAuthStateChanged }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, collection, getDocs, query, where, onSnapshot }
+    import { getFirestore, doc, getDoc, setDoc, collection, getDocs }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -96,7 +94,6 @@
       try {
         await creerFiche(db, user);
         const fiches = await getDocs(collection(db, "profils"));
-        const noms = new Map(fiches.docs.map(d => [d.id, d.data().nom]));
         const autres = fiches.docs.filter(d => d.id !== user.uid);
         $("membres").replaceChildren(...autres.map(d => {
           const p = d.data();
@@ -114,19 +111,6 @@
         filtrer();
         if (!autres.length) $("membres").textContent = "Aucun autre membre n'a encore rempli son profil.";
 
-        onSnapshot(query(collection(db, "conversations"), where("membres", "array-contains", user.uid)), liste => {
-          const triees = liste.docs.map(d => d.data({ serverTimestamps: "estimate" }))
-            .sort((a, b) => b.date.toMillis() - a.date.toMillis());
-          $("conversations").replaceChildren(...triees.map(c => {
-            const autre = c.membres.find(m => m !== user.uid);
-            let vu = 0;
-            try { vu = Number(localStorage.getItem("vu_" + user.uid + "_" + autre)); } catch (e) {}
-            const point = c.date.toMillis() > vu ? "🔴 " : "";
-            return ligne("prive.html?u=" + encodeURIComponent(autre),
-              point + (noms.get(autre) || "Membre"), c.dernier);
-          }));
-          if (!triees.length) $("conversations").textContent = "Pas encore de message.";
-        }, erreur);
       } catch (e) { erreur(e); }
     });
   </script>

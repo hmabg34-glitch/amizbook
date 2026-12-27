@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>AmizBook - Salon commun</title>
+  <link rel="icon" href="icone.png?v=12">
+  <link rel="apple-touch-icon" href="icone.png?v=12">
+  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="manifest" href="manifest.json">
+</head>
+<body class="chat">
+  <header>
+    <img src="icone.png?v=12" alt="">
+    <strong>AMIZ<b>BOOK</b></strong>
+  </header>
+  <main class="discussion">
+    <div id="messages"></div>
+  </main>
+  <div class="barre">
+    <input id="texte" maxlength="500" placeholder="Écris un message">
+    <button id="envoyer">Envoyer</button>
+  </div>
+  <nav>
+    <a href="fil.html"><span>Fil</span></a>
+    <a href="index.html" class="actif"><span>Discussion</span></a>
+    <a href="services.html"><span>Services</span></a>
+    <a href="membres.html"><span>Membres</span></a>
+    <a href="profil.html"><span>Profil</span></a>
+  </nav>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import { getAuth, onAuthStateChanged }
+      from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, collection, addDoc, query, orderBy, limitToLast,
+      onSnapshot, serverTimestamp, deleteDoc }
+      from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAPLaEU-_h2nzlROt-hM_ucey64jDR2-HY",
+      authDomain: "zunexa-3b816.firebaseapp.com",
+      projectId: "zunexa-3b816",
+      storageBucket: "zunexa-3b816.firebasestorage.app",
+      messagingSenderId: "899170188584",
+      appId: "1:899170188584:web:cf7050457773a716d6e41d"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const messages = collection(getFirestore(app), "messages");
+    const $ = id => document.getElementById(id);
+
+    // Chaque membre reçoit une fiche dès sa première visite.
+    async function creerFiche(db, user) {
+      const fiche = doc(db, "profils", user.uid);
+      if ((await getDoc(fiche)).exists()) return;
+      await setDoc(fiche, { nom: user.displayName || user.email.split("@")[0].slice(0, 30),
+        metier: "", ville: "", apropos: "" });
+    }
+
+    const ADMINS = ["y2gephwmR9eVMhOZr0x9ehMDrPA3", "8GzY5r9dVwMbvHUMPVhkjPmOrPH2"];
+    function boutonSupprimer(ref, question) {
+      const b = document.createElement("button");
+      b.textContent = "🗑️";
+      b.title = "Supprimer (admin)";
+      b.style.cssText = "background:none;padding:0 0 0 10px;margin:0;width:auto;display:inline";
+      b.onclick = async () => {
+        if (!confirm(question)) return;
+        try { await deleteDoc(ref); }
+        catch (e) { alert("Erreur : " + e.code); }
+      };
+      return b;
+    }
+
+    let arret;
+    onAuthStateChanged(auth, user => {
+      if (arret) arret();
+      if (!user) { location.href = "Connexion.html"; return; }
+      creerFiche(getFirestore(app), user).catch(e => console.error(e));
+
+      arret = onSnapshot(query(messages, orderBy("date"), limitToLast(50)), liste => {
+        $("messages").replaceChildren(...liste.docs.map(doc => {
+          const m = doc.data();
+          const bulle = document.createElement("div");
+          bulle.className = m.uid === user.uid ? "message moi" : "message";
+          const lien = document.createElement("a");
+          lien.href = "profil.html?u=" + encodeURIComponent(m.uid);
+          lien.textContent = m.nom;
+          lien.style.cssText = "color:inherit;font-weight:700;text-decoration:none";
+          bulle.append(lien, " : " + m.texte);
+          if (ADMINS.includes(user.uid)) bulle.append(boutonSupprimer(doc.ref, "Supprimer ce message ?"));
+          return bulle;
+        }));
+        scrollTo(0, document.body.scrollHeight);
+      }, e => { if (auth.currentUser) alert("Erreur : " + e.code); });
+    });
+
+    $("envoyer").onclick = async () => {
+      const texte = $("texte").value.trim();
+      const user = auth.currentUser;
+      if (!texte || !user) return;
+      $("texte").value = "";
+      try {
+        await addDoc(messages, { uid: user.uid,
+          nom: user.displayName || user.email.split("@")[0].slice(0, 30),
+          texte, date: serverTimestamp() });
+      } catch (e) { alert("Erreur : " + e.code); }
+    };
+  </script>
+  <script type="module" src="notif.js"></script>
+</body>
+</html>
