@@ -4,17 +4,36 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <title>AmizBook - Membres</title>
+  <title>AmizBook - Ami(e)s</title>
   <link rel="icon" href="icone.png?v=12">
   <link rel="stylesheet" href="style.css?v=12">
   <style>
-    h3 { margin: 6px 2px 10px; }
-    .ligne { display: block; background: white; border-radius: 16px; padding: 12px 14px; margin-bottom: 8px;
-      text-decoration: none; color: inherit; box-shadow: 0 1px 4px #0001; }
-    .ligne img { float: left; width: 42px; height: 42px; border-radius: 50%; margin-right: 10px; }
-    .ligne { overflow: hidden; }
-    .ligne[hidden] { display: none; }
-    .ligne small { display: block; color: #6b7494; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .tete { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .tete h2 { flex: 1; margin: 0; font-size: 25px; }
+    .tete button { background: none; color: inherit; padding: 4px 6px; font-size: 26px; line-height: 1; }
+    #recherche { margin-bottom: 12px; }
+    .choix { display: flex; gap: 8px; margin-bottom: 20px; }
+    .choix button { flex: auto; background: #dfe3ee; color: #06103a; padding: 11px 8px; font-size: 14px; white-space: nowrap; }
+    .choix button.actif { background: #d5e4ff; color: #0047d6; }
+    .point { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #2e8b37; margin-right: 6px; }
+    #titre { margin: 0 0 14px; font-size: 17px; }
+    .personne { display: flex; gap: 12px; margin-bottom: 18px; }
+    .photo { position: relative; flex: none; width: 84px; height: 84px; }
+    .rond { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; display: flex; align-items: center;
+      justify-content: center; background: #0a66ff; color: white; font-size: 32px; font-weight: 700; text-decoration: none; }
+    .rond img { width: 100%; height: 100%; object-fit: cover; }
+    .vert { position: absolute; right: 4px; bottom: 4px; width: 17px; height: 17px; border-radius: 50%;
+      background: #31c24d; border: 3px solid white; }
+    .infos { flex: 1; min-width: 0; }
+    .haut { display: flex; justify-content: space-between; gap: 8px; }
+    .haut a { font-size: 17px; font-weight: 600; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+    .haut small, .infos p { color: #6b7494; font-size: 14px; }
+    .haut small { white-space: nowrap; }
+    .infos p { margin: 3px 0 0; }
+    .actions { display: flex; gap: 10px; margin-top: 10px; }
+    .actions button { flex: 1; border-radius: 9px; padding: 10px 6px; font-size: 15px; }
+    .actions button.gris { background: #dfe3ee; color: #06103a; }
+    #vide { color: #6b7494; }
   </style>
   <link rel="manifest" href="manifest.json">
 </head>
@@ -24,24 +43,34 @@
     <strong>AMIZ<b>BOOK</b></strong>
   </header>
   <main>
-    <h3>👥 Membres</h3>
-    <input id="recherche" type="search" placeholder="🔎 Nom, métier ou ville" style="margin-bottom:10px">
-    <div id="membres"></div>
-    <p id="aucun" hidden>Aucun membre trouvé.</p>
+    <div class="tete">
+      <button id="retour" aria-label="Retour">‹</button>
+      <h2>Ami(e)s</h2>
+      <button id="loupe" aria-label="Rechercher">🔍</button>
+    </div>
+    <input id="recherche" type="search" placeholder="Nom, métier ou ville" hidden>
+    <div class="choix">
+      <button id="v-ligne" data-vue="ligne"></button>
+      <button id="v-suggestions" data-vue="suggestions">Suggestions</button>
+      <button id="v-amis" data-vue="amis">Vos ami(e)s</button>
+    </div>
+    <h3 id="titre"></h3>
+    <div id="liste"></div>
+    <p id="vide" hidden></p>
   </main>
   <nav>
     <a href="fil.html"><span>Fil</span></a>
     <a href="index.html"><span>Discussion</span></a>
     <a href="services.html"><span>Services</span></a>
-    <a href="membres.html" class="actif"><span>Membres</span></a>
+    <a href="membres.html" class="actif"><span>Ami(e)s</span></a>
     <a href="profil.html"><span>Profil</span></a>
   </nav>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
     import { getAuth, onAuthStateChanged }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, collection, getDocs }
-      from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where,
+      onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAPLaEU-_h2nzlROt-hM_ucey64jDR2-HY",
@@ -56,10 +85,16 @@
     const auth = getAuth(app);
     const db = getFirestore(app);
     const $ = id => document.getElementById(id);
-    const erreur = e => alert("Erreur : " + e.code);
+    const erreur = e => { if (auth.currentUser) alert("Erreur : " + e.code); };
+    const el = (balise, classe, texte) => {
+      const e = document.createElement(balise);
+      if (classe) e.className = classe;
+      if (texte) e.textContent = texte;
+      return e;
+    };
 
     // Chaque membre reçoit une fiche dès sa première visite.
-    async function creerFiche(db, user) {
+    async function creerFiche(user) {
       const fiche = doc(db, "profils", user.uid);
       if ((await getDoc(fiche)).exists()) return;
       await setDoc(fiche, { nom: user.displayName || user.email.split("@")[0].slice(0, 30),
@@ -69,52 +104,193 @@
     // Sans majuscules ni accents : « etudiant » trouve « Étudiant ».
     const simple = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-    function filtrer() {
-      const mots = simple($("recherche").value).split(/\s+/).filter(Boolean);
-      const fiches = [...$("membres").querySelectorAll(".ligne")];
-      for (const f of fiches) f.hidden = !mots.every(m => f.dataset.recherche.includes(m));
-      $("aucun").hidden = !mots.length || fiches.some(f => !f.hidden);
-    }
-    $("recherche").oninput = filtrer;
+    let moi, decalage = 0, vue = "invitations";
+    const profils = new Map();     // uid -> fiche
+    const liens = new Map();       // uid -> { de, statut, date }
+    const presences = new Map();   // ami -> dernière activité
+    const ecoutes = new Map();     // ami -> arrêt de l'écoute
+    const caches = new Set();      // suggestions retirées
+    let arrets = [];
 
-    function ligne(lien, titre, detail) {
-      const a = document.createElement("a");
-      a.className = "ligne";
-      a.href = lien;
-      const b = document.createElement("strong");
-      b.textContent = titre;
-      const s = document.createElement("small");
-      s.textContent = detail;
-      a.append(b, s);
-      return a;
+    const enLigne = uid => presences.has(uid) && Date.now() + decalage - presences.get(uid) < 150000;
+    const amis = () => [...liens].filter(([, l]) => l.statut === "accepte").map(([uid]) => uid);
+    const invitations = () => [...liens]
+      .filter(([, l]) => l.statut === "attente" && l.de !== moi)
+      .sort((a, b) => b[1].date - a[1].date).map(([uid]) => uid);
+    const reference = autre => doc(db, "amis", [moi, autre].sort().join("_"));
+
+    function depuis(date) {
+      const min = Math.max(0, Math.floor((Date.now() + decalage - date) / 60000));
+      if (min < 60) return Math.max(1, min) + " min";
+      if (min < 1440) return Math.floor(min / 60) + " h";
+      if (min < 10080) return Math.floor(min / 1440) + " j";
+      return Math.floor(min / 10080) + " sem.";
     }
+
+    function bouton(texte, action, gris) {
+      const b = el("button", gris ? "gris" : "", texte);
+      b.type = "button";
+      b.onclick = async () => {
+        b.disabled = true;
+        try { await action(); }
+        catch (e) { erreur(e); }
+        b.disabled = false;
+      };
+      return b;
+    }
+    const ecrire = autre => bouton("Message", () => { location.href = "prive.html?u=" + encodeURIComponent(autre); });
+
+    function actions(autre) {
+      const lien = liens.get(autre);
+      const ref = reference(autre);
+      if (!lien) return [
+        bouton("Ajouter", () => setDoc(ref, { membres: [moi, autre].sort(), de: moi,
+          statut: "attente", date: serverTimestamp() })),
+        bouton("Retirer", () => { caches.add(autre); dessiner(); }, true)];
+      if (lien.statut === "accepte") return [ecrire(autre), bouton("Retirer", async () => {
+        if (confirm("Retirer cet ami ?")) await deleteDoc(ref);
+      }, true)];
+      if (lien.de === moi) return [bouton("Annuler la demande", () => deleteDoc(ref), true)];
+      return [bouton("Confirmer", () => updateDoc(ref, { statut: "accepte" })),
+        bouton("Supprimer", () => deleteDoc(ref), true)];
+    }
+
+    function carte(autre) {
+      const p = profils.get(autre) || {};
+      const lien = liens.get(autre);
+      const adresse = "profil.html?u=" + encodeURIComponent(autre);
+      const c = el("div", "personne");
+      c.dataset.uid = autre;
+
+      const photo = el("div", "photo");
+      const rond = el("a", "rond");
+      rond.href = adresse;
+      if (p.photo) {
+        const img = el("img");
+        img.src = p.photo;
+        img.alt = "";
+        rond.append(img);
+      } else rond.textContent = Array.from(p.nom || "?")[0].toUpperCase();
+      photo.append(rond);
+      if (enLigne(autre)) photo.append(el("span", "vert"));
+
+      const infos = el("div", "infos");
+      const haut = el("div", "haut");
+      const nom = el("a", "", p.nom || "Membre");
+      nom.href = adresse;
+      haut.append(nom);
+      if (lien && lien.statut === "attente" && lien.date) haut.append(el("small", "", depuis(lien.date)));
+      infos.append(haut);
+      const detail = [p.metier, p.ville].filter(Boolean).join(" · ");
+      if (detail) infos.append(el("p", "", detail));
+      const zone = el("div", "actions");
+      zone.append(...actions(autre));
+      infos.append(zone);
+      c.append(photo, infos);
+      return c;
+    }
+
+    function dessiner() {
+      const connectes = amis().filter(enLigne);
+      $("v-ligne").replaceChildren(el("span", "point"), connectes.length + " en ligne");
+      for (const b of document.querySelectorAll(".choix button"))
+        b.classList.toggle("actif", b.dataset.vue === vue);
+
+      const mots = simple($("recherche").value).split(/\s+/).filter(Boolean);
+      const correspond = uid => {
+        const p = profils.get(uid) || {};
+        const texte = simple([p.nom, p.metier, p.ville].join(" "));
+        return mots.every(m => texte.includes(m));
+      };
+      const [titre, liste, vide] = {
+        invitations: ["Invitations (" + invitations().length + ")", invitations(), "Aucune invitation pour le moment."],
+        ligne: ["Ami(e)s en ligne (" + connectes.length + ")", connectes, "Aucun ami en ligne pour le moment."],
+        amis: ["Vos ami(e)s (" + amis().length + ")", amis(), "Tu n'as pas encore d'ami. Regarde les suggestions."],
+        suggestions: ["Suggestions", [...profils.keys()].filter(uid => uid !== moi && !caches.has(uid) &&
+          (!liens.has(uid) || (liens.get(uid).statut === "attente" && liens.get(uid).de === moi))),
+          "Aucune suggestion pour le moment."]
+      }[vue];
+      // La recherche porte sur tous les membres.
+      const montres = mots.length ? [...profils.keys()].filter(uid => uid !== moi && correspond(uid)) : liste;
+      $("titre").textContent = mots.length ? "Résultats" : titre;
+      $("liste").replaceChildren(...montres.map(carte));
+      $("vide").textContent = mots.length ? "Aucun membre trouvé." : vide;
+      $("vide").hidden = montres.length > 0;
+    }
+
+    async function charger(uid) {
+      if (profils.has(uid)) return;
+      const p = (await getDoc(doc(db, "profils", uid))).data();
+      if (p) profils.set(uid, p);
+    }
+
+    // On suit la présence des ami(e)s seulement.
+    function suivrePresences() {
+      const liste = amis();
+      for (const [uid, arret] of ecoutes) if (!liste.includes(uid)) {
+        arret();
+        ecoutes.delete(uid);
+        presences.delete(uid);
+      }
+      for (const uid of liste) if (!ecoutes.has(uid))
+        ecoutes.set(uid, onSnapshot(doc(db, "presence", uid), d => {
+          const v = d.data({ serverTimestamps: "estimate" });
+          if (v) presences.set(uid, v.vu.toMillis());
+          dessiner();
+        }, e => console.error(e)));
+    }
+
+    for (const b of document.querySelectorAll(".choix button"))
+      b.onclick = () => { vue = b.dataset.vue; dessiner(); };
+    $("retour").onclick = () => {
+      if (vue === "invitations" && $("recherche").hidden) { location.href = "fil.html"; return; }
+      vue = "invitations";
+      $("recherche").value = "";
+      $("recherche").hidden = true;
+      dessiner();
+    };
+    $("loupe").onclick = () => {
+      $("recherche").hidden = !$("recherche").hidden;
+      if ($("recherche").hidden) $("recherche").value = "";
+      else $("recherche").focus();
+      dessiner();
+    };
+    $("recherche").oninput = dessiner;
+    setInterval(() => { if (moi) dessiner(); }, 30000);
 
     onAuthStateChanged(auth, async user => {
+      arrets.forEach(a => a());
+      arrets = [];
       if (!user) { location.href = "Connexion.html"; return; }
+      moi = user.uid;
       try {
-        await creerFiche(db, user);
+        await creerFiche(user);
         const fiches = await getDocs(collection(db, "profils"));
-        const autres = fiches.docs.filter(d => d.id !== user.uid);
-        $("membres").replaceChildren(...autres.map(d => {
-          const p = d.data();
-          const a = ligne("profil.html?u=" + encodeURIComponent(d.id), p.nom,
-            [p.metier, p.ville].filter(Boolean).join(" · "));
-          a.dataset.recherche = simple([p.nom, p.metier, p.ville].join(" "));
-          if (p.photo) {
-            const img = document.createElement("img");
-            img.src = p.photo;
-            img.alt = "";
-            a.prepend(img);
-          }
-          return a;
-        }));
-        filtrer();
-        if (!autres.length) $("membres").textContent = "Aucun autre membre n'a encore rempli son profil.";
-
+        fiches.docs.forEach(d => profils.set(d.id, d.data()));
       } catch (e) { erreur(e); }
+
+      // Écart entre l'heure du téléphone et celle du serveur.
+      arrets.push(onSnapshot(doc(db, "presence", moi), d => {
+        const v = d.data();
+        if (v && v.vu && !d.metadata.fromCache && !d.metadata.hasPendingWrites &&
+            Math.abs(Date.now() - v.vu.toMillis()) > 120000) decalage = v.vu.toMillis() - Date.now();
+      }, e => console.error(e)));
+
+      arrets.push(onSnapshot(query(collection(db, "amis"), where("membres", "array-contains", moi)), async l => {
+        liens.clear();
+        for (const d of l.docs) {
+          const a = d.data({ serverTimestamps: "estimate" });
+          liens.set(a.membres.find(m => m !== moi), { de: a.de, statut: a.statut,
+            date: a.date ? a.date.toMillis() : 0 });
+        }
+        try { await Promise.all([...liens.keys()].map(charger)); }
+        catch (e) { erreur(e); }
+        suivrePresences();
+        dessiner();
+      }, erreur));
+      arrets.push(() => { ecoutes.forEach(a => a()); ecoutes.clear(); });
     });
   </script>
-  <script type="module" src="amis.js"></script>
   <script type="module" src="notif.js"></script>
 </body>
 </html>

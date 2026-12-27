@@ -1,7 +1,7 @@
 // Compteurs rouges sur les onglets : 1 à 15, puis « +15 ».
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, collection, doc, query, where, orderBy, limit, onSnapshot, Timestamp }
+import { getFirestore, collection, doc, setDoc, serverTimestamp, query, where, orderBy, limit, onSnapshot, Timestamp }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -43,20 +43,25 @@ onAuthStateChanged(getAuth(app), user => {
   if (!user) return;
   const moi = user.uid;
 
-  // Discussion : salon commun + messages privés. Membres : demandes d'amis.
-  let demandes = 0, salon = 0;
+  // « En ligne » : un signe de vie par minute tant que l'application est à l'écran.
+  const signaler = () => {
+    if (!document.hidden)
+      setDoc(doc(db, "presence", moi), { vu: serverTimestamp() }).catch(erreur);
+  };
+  signaler();
+  const rythme = setInterval(signaler, 60000);
+  document.addEventListener("visibilitychange", signaler);
+  arrets.push(() => { clearInterval(rythme); document.removeEventListener("visibilitychange", signaler); });
+
+  // Discussion : messages privés. Ami(e)s : invitations reçues.
+  let demandes = 0;
   const conversations = new Map();
   function total() {
-    afficher("index.html", salon + [...conversations.values()].reduce((s, c) => s + c.n, 0));
+    afficher("index.html", [...conversations.values()].reduce((s, c) => s + c.n, 0));
     afficher("membres.html", demandes);
-    const ligne = document.getElementById("salon");
-    if (ligne) {
-      if (salon) ligne.dataset.n = salon > 15 ? "+15" : salon;
-      else delete ligne.dataset.n;
-    }
   }
 
-  // Discussion, Fil et Services : ce qui est arrivé depuis la dernière visite.
+  // Fil et Services : ce qui est arrivé depuis la dernière visite.
   function suivre(nom, onglets) {
     for (const o of onglets) {
       if (!lire("vu_" + moi + "_" + o.page)) garder("vu_" + moi + "_" + o.page, Date.now());
@@ -66,16 +71,14 @@ onAuthStateChanged(getAuth(app), user => {
       for (const o of onglets) {
         const cle = "vu_" + moi + "_" + o.page;
         const docs = liste.docs.filter(d => o.garde(d.data()));
-        if (page === (o.vuSur || o.page) && !document.hidden)
+        if (page === o.page && !document.hidden)
           garder(cle, Math.max(Date.now(), ...docs.map(millis)));
         const vu = lire(cle);
         const n = docs.filter(d => d.data().uid !== moi && millis(d) > vu).length;
-        if (o.page === "index.html") { salon = n; total(); }
-        else afficher(o.page, n);
+        afficher(o.page, n);
       }
     }, erreur));
   }
-  suivre("messages", [{ page: "index.html", vuSur: "salon.html", garde: () => true }]);
   suivre("publications", [
     { page: "fil.html", garde: () => true },
     { page: "services.html", garde: m => m.type === "service" }]);
