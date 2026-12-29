@@ -422,13 +422,34 @@
       };
 
       $("voir").href = "profil.html?u=" + encodeURIComponent(autre);
+
+      // Statut sous le nom (visible entre ami(e)s) : rien après 24 h.
+      let vuAutre = 0, decalage = 0;
+      function statut() {
+        const age = Date.now() + decalage - vuAutre;
+        const min = Math.max(1, Math.floor(age / 60000));
+        $("sous").textContent = !vuAutre || age > 86400000 ? ""
+          : age < 150000 ? "🟢 En ligne"
+          : "En ligne il y a " + (min < 60 ? min + " min" : Math.floor(min / 60) + " h");
+      }
+      // Corrige un téléphone dont l'heure est fausse.
+      onSnapshot(doc(db, "presence", user.uid), d => {
+        const v = d.data();
+        if (v && v.vu && !d.metadata.fromCache && !d.metadata.hasPendingWrites &&
+            Math.abs(Date.now() - v.vu.toMillis()) > 120000) decalage = v.vu.toMillis() - Date.now();
+      }, e => console.error(e));
+      onSnapshot(doc(db, "presence", autre), d => {
+        const v = d.data({ serverTimestamps: "estimate" });
+        vuAutre = v ? v.vu.toMillis() : 0;
+        statut();
+      }, e => console.error(e));
+      setInterval(statut, 30000);
       try {
         const fiche = await getDoc(doc(db, "profils", autre));
         const p = fiche.data() || {};
         nomAutre = p.nom || "Membre";
         photoAutre = p.photo || "";
         $("titre").textContent = $("nom2").textContent = nomAutre;
-        $("sous").textContent = p.metier || "";
         $("metier").textContent = p.metier ? "💼 " + p.metier : "";
         $("ville").textContent = p.ville ? "📍 Habite à " + p.ville : "";
         document.querySelectorAll("[data-avatar], .rang .rond").forEach(remplir);

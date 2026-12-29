@@ -22,6 +22,10 @@
     .post h3 { margin: 4px 0; white-space: normal; }
     .post [hidden] { display: none !important; }
     .post[hidden] { display: none; }
+    .photo-post { display: block; width: 100%; border-radius: 12px; margin-top: 8px; }
+    .photo-post[hidden], #retirer[hidden] { display: none !important; }
+    .ajout { display: block; text-align: center; margin-top: 8px; padding: 11px; border-radius: 22px;
+      background: #e6edfc; color: #0047d6; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -32,6 +36,11 @@
   <main>
     <div class="carte">
       <textarea id="texte" rows="3" maxlength="500" placeholder="Quoi de neuf ?"></textarea>
+      <img id="apercu" class="photo-post" alt="" hidden>
+      <button id="retirer" class="leger" type="button" hidden>✕ Retirer la photo</button>
+      <label class="ajout">📷 Photo
+        <input id="choisir" type="file" accept="image/*" hidden>
+      </label>
       <button id="publier">Publier</button>
     </div>
     <div id="fil"></div>
@@ -43,7 +52,7 @@
     <a href="membres.html"><span>Membres</span></a>
     <a href="profil.html"><span>Profil</span></a>
   </nav>
-  <script type="module" src="publications.js?v=1"></script>
+  <script type="module" src="publications.js?v=2"></script>
   <script type="module" src="notif.js"></script>
 </body>
 </html>

@@ -1,0 +1,195 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function admin() {
+      return request.auth != null
+        && request.auth.uid in ['y2gephwmR9eVMhOZr0x9ehMDrPA3','8GzY5r9dVwMbvHUMPVhkjPmOrPH2'];
+    }
+    function amisAcceptes(paire) {
+      return exists(/databases/$(database)/documents/amis/$(paire))
+        && get(/databases/$(database)/documents/amis/$(paire)).data.statut == 'accepte';
+    }
+    match /presence/{membre} {
+      allow get: if request.auth != null
+        && (request.auth.uid == membre
+          || amisAcceptes(request.auth.uid + '_' + membre)
+          || amisAcceptes(membre + '_' + request.auth.uid));
+      allow create, update: if request.auth != null
+        && request.auth.uid == membre
+        && request.resource.data.keys().hasOnly(['vu'])
+        && request.resource.data.vu == request.time;
+    }
+    match /{salon}/{id} {
+      allow read: if request.auth != null
+        && salon in ['messages','publications'];
+      allow create: if request.auth != null
+        && salon in ['messages','publications']
+        && request.resource.data.keys().hasOnly(['uid','nom','texte','date'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.nom is string
+        && request.resource.data.nom.size() <= 30
+        && request.resource.data.texte is string
+        && request.resource.data.texte.size() <= 500
+        && request.resource.data.date == request.time;
+      allow delete: if admin() && salon in ['messages','publications'];
+    }
+    match /publications/{id} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid','nom','texte','date','media'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.nom is string
+        && request.resource.data.nom.size() <= 30
+        && request.resource.data.texte is string
+        && request.resource.data.texte.size() <= 500
+        && request.resource.data.media is string
+        && request.resource.data.media.size() <= 400000
+        && request.resource.data.media.matches('data:image/jpeg;base64,.*')
+        && request.resource.data.date == request.time;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid','nom','texte','date','type','titre','ville'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.nom is string
+        && request.resource.data.nom.size() <= 30
+        && request.resource.data.texte is string
+        && request.resource.data.texte.size() <= 500
+        && request.resource.data.type == 'service'
+        && request.resource.data.titre is string
+        && request.resource.data.titre.size() <= 60
+        && request.resource.data.ville is string
+        && request.resource.data.ville.size() <= 40
+        && request.resource.data.date == request.time;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow update: if request.auth != null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['jaime'])
+        && request.resource.data.jaime is list
+        && request.resource.data.jaime.toSet()
+          .difference(resource.data.get('jaime', []).toSet()).hasOnly([request.auth.uid])
+        && resource.data.get('jaime', []).toSet()
+          .difference(request.resource.data.jaime.toSet()).hasOnly([request.auth.uid]);
+      allow update: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['texte','titre','ville','modifie'])
+        && request.resource.data.texte is string
+        && request.resource.data.texte.size() <= 500
+        && request.resource.data.get('titre', '') is string
+        && request.resource.data.get('titre', '').size() <= 60
+        && request.resource.data.get('ville', '') is string
+        && request.resource.data.get('ville', '').size() <= 40
+        && request.resource.data.modifie == request.time;
+    }
+    match /publications/{id}/commentaires/{com} {
+      allow read: if request.auth != null;
+      allow delete: if admin();
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid','nom','texte','date'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.nom is string
+        && request.resource.data.nom.size() <= 30
+        && request.resource.data.texte is string
+        && request.resource.data.texte.size() <= 300
+        && request.resource.data.date == request.time;
+    }
+    match /profils/{membre} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == membre
+        && request.resource.data.keys().hasOnly(['nom','metier','ville','apropos','photo'])
+        && request.resource.data.nom is string
+        && request.resource.data.nom.size() <= 30
+        && request.resource.data.metier is string
+        && request.resource.data.metier.size() <= 60
+        && request.resource.data.ville is string
+        && request.resource.data.ville.size() <= 40
+        && request.resource.data.apropos is string
+        && request.resource.data.apropos.size() <= 300
+        && request.resource.data.get('photo', '') is string
+        && request.resource.data.get('photo', '').size() <= 100000;
+    }
+    match /amis/{paire} {
+      allow list: if request.auth != null
+        && request.auth.uid in resource.data.membres;
+      allow get: if request.auth != null
+        && request.auth.uid in paire.split('_');
+      allow create: if request.auth != null
+        && request.auth.uid in paire.split('_')
+        && request.resource.data.keys().hasOnly(['membres','de','statut','date'])
+        && request.resource.data.membres == paire.split('_')
+        && request.resource.data.de == request.auth.uid
+        && request.resource.data.statut == 'attente'
+        && request.resource.data.date == request.time;
+      allow update: if request.auth != null
+        && request.auth.uid in resource.data.membres
+        && request.auth.uid != resource.data.de
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut'])
+        && request.resource.data.statut == 'accepte';
+      allow delete: if request.auth != null
+        && request.auth.uid in resource.data.membres;
+    }
+    match /conversations/{conv} {
+      allow list: if request.auth != null
+        && request.auth.uid in resource.data.membres;
+      allow get, create, update: if request.auth != null
+        && request.auth.uid in conv.split('_')
+        && (request.method == 'get'
+          || (request.resource.data.keys().hasOnly(['membres','dernier','date'])
+            && request.resource.data.membres == conv.split('_')
+            && request.resource.data.dernier is string
+            && request.resource.data.dernier.size() <= 500
+            && request.resource.data.date == request.time));
+      allow update: if request.auth != null
+        && request.auth.uid in conv.split('_')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dernier'])
+        && request.resource.data.dernier is string
+        && request.resource.data.dernier.size() <= 500;
+    }
+    match /conversations/{conv}/messages/{msg} {
+      allow read: if request.auth != null
+        && request.auth.uid in conv.split('_');
+      allow create: if request.auth != null
+        && request.auth.uid in conv.split('_')
+        && request.resource.data.keys()
+          .hasOnly(['uid','texte','date','genre','media','reponse'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.texte is string
+        && request.resource.data.texte.size() <= 500
+        && request.resource.data.get('reponse', '') is string
+        && request.resource.data.get('reponse', '').size() <= 40
+        && (!('media' in request.resource.data)
+          || (request.resource.data.genre in ['photo','audio']
+            && request.resource.data.media is string
+            && request.resource.data.media.size() <= 700000
+            && request.resource.data.media.matches('data:(image|audio)/.*')))
+        && request.resource.data.date == request.time;
+      allow update: if request.auth != null
+        && request.auth.uid in conv.split('_')
+        && resource.data.uid == request.auth.uid
+        && !('media' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['texte','modifie'])
+        && request.resource.data.texte is string
+        && request.resource.data.texte.size() <= 500
+        && request.resource.data.modifie == request.time;
+      allow delete: if request.auth != null
+        && request.auth.uid in conv.split('_')
+        && resource.data.uid == request.auth.uid;
+    }
+    match /conversations/{conv}/lus/{membre} {
+      allow read: if request.auth != null
+        && request.auth.uid in conv.split('_');
+      allow write: if request.auth != null
+        && request.auth.uid == membre
+        && request.auth.uid in conv.split('_')
+        && request.resource.data.keys().hasOnly(['date'])
+        && request.resource.data.date == request.time;
+    }
+    match /conversations/{conv}/caches/{membre} {
+      allow read, create, update: if request.auth != null
+        && request.auth.uid == membre
+        && request.auth.uid in conv.split('_')
+        && (request.method == 'get'
+          || (request.resource.data.keys().hasOnly(['ids'])
+            && request.resource.data.ids is list
+            && request.resource.data.ids.size() <= 1000));
+    }
+  }
+}

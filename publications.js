@@ -21,6 +21,8 @@ const publications = collection(getFirestore(app), "publications");
 const $ = id => document.getElementById(id);
 // La page Services n'affiche que les services.
 const seulementServices = document.body.dataset.page === "services";
+// Sur un profil, on ne montre que les publications de ce membre.
+const surProfil = document.body.dataset.page === "profil";
 
 const simple = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function filtrer() {
@@ -30,6 +32,8 @@ function filtrer() {
     c.hidden = !mots.every(m => c.dataset.recherche.includes(m));
 }
 if ($("recherche")) $("recherche").oninput = filtrer;
+
+let photoPrete = "";
 
 const nomDe = user => user.displayName || user.email.split("@")[0].slice(0, 30);
 const el = (balise, classe, texte) => {
@@ -94,9 +98,12 @@ function creerCarte(ref) {
   valider.style.marginRight = "8px";
   edition.hidden = true;
   edition.append(eTitre, eVille, eTexte, valider, annuler);
-  carte.append(badge, titre, entete, texte, edition, actions, zone);
+  const image = el("img", "photo-post");
+  image.alt = "Photo de la publication";
+  image.hidden = true;
+  carte.append(badge, titre, entete, texte, image, edition, actions, zone);
 
-  const c = { carte, badge, titre, entete, texte, jaime, contacter, modifier, supprimer,
+  const c = { carte, badge, titre, entete, texte, image, jaime, contacter, modifier, supprimer,
     data: null, arret: null };
   const fermer = () => { edition.hidden = true; texte.hidden = false; };
   annuler.onclick = fermer;
@@ -118,7 +125,7 @@ function creerCarte(ref) {
       champs.ville = eVille.value.trim();
       if (!champs.titre) return;
     }
-    if (!champs.texte) return;
+    if (!champs.texte && !c.data.media) return;
     try {
       await updateDoc(ref, champs);
       fermer();
@@ -162,7 +169,10 @@ onAuthStateChanged(auth, user => {
   if (arret) arret();
   vider();
   if (!user) { location.href = "Connexion.html"; return; }
-  const demande = seulementServices
+  const membre = new URLSearchParams(location.search).get("u") || user.uid;
+  const demande = surProfil
+    ? query(publications, where("uid", "==", membre), limit(30))
+    : seulementServices
     ? query(publications, where("type", "==", "service"), limit(100))
     : query(publications, orderBy("date", "desc"), limit(30));
   arret = onSnapshot(demande, liste => {
@@ -176,6 +186,8 @@ onAuthStateChanged(auth, user => {
       lien.style.cssText = "color:#06103a;font-weight:700;text-decoration:none";
       c.entete.replaceChildren(lien, " · " + p.date.toDate().toLocaleString("fr-FR"));
       c.texte.textContent = p.texte;
+      c.image.hidden = !p.media;
+      if (p.media && c.image.getAttribute("src") !== p.media) c.image.src = p.media;
       const service = p.type === "service";
       c.badge.hidden = !service || seulementServices;
       c.badge.textContent = "💼 Service proposé";
@@ -209,6 +221,7 @@ onAuthStateChanged(auth, user => {
       cartes.delete(id);
     });
     filtrer();
+    if ($("aucune")) $("aucune").hidden = liste.docs.length > 0;
   }, e => alert("Erreur : " + e.code));
 });
 
@@ -222,12 +235,52 @@ async function publier(champs) {
   } catch (e) { alert("Erreur : " + e.code); return false; }
 }
 
-if ($("publier")) $("publier").onclick = async () => {
-  const texte = $("texte").value.trim();
-  if (texte && await publier({ texte })) $("texte").value = "";
-};
+function montrerApercu() {
+  $("apercu").hidden = $("retirer").hidden = !photoPrete;
+  if (photoPrete) $("apercu").src = photoPrete;
+}
 
-if ($("form")) $("form").onsubmit = async ev => {
+// La photo est réduite avant l'envoi pour rester dans la formule gratuite.
+async function reduire(fichier) {
+  const image = await createImageBitmap(fichier);
+  for (const [cote, qualite] of [[1000, .75], [800, .65], [600, .55]]) {
+    const echelle = Math.min(1, cote / Math.max(image.width, image.height));
+    const toile = document.createElement("canvas");
+    toile.width = Math.round(image.width * echelle);
+    toile.height = Math.round(image.height * echelle);
+    toile.getContext("2d").drawImage(image, 0, 0, toile.width, toile.height);
+    const donnees = toile.toDataURL("image/jpeg", qualite);
+    if (donnees.length <= 400000) return donnees;
+  }
+  throw new Error("trop grande");
+}
+
+if ($("publier")) {
+  $("choisir").onchange = async () => {
+    const fichier = $("choisir").files[0];
+    $("choisir").value = "";
+    if (!fichier) return;
+    try {
+      photoPrete = await reduire(fichier);
+      montrerApercu();
+    } catch (e) { alert("Impossible de lire cette photo. Essaie une autre."); }
+  };
+  $("retirer").onclick = () => { photoPrete = ""; montrerApercu(); };
+  $("publier").onclick = async () => {
+    const texte = $("texte").value.trim();
+    if (!texte && !photoPrete) return;
+    $("publier").disabled = true;
+    if (await publier(photoPrete ? { texte, media: photoPrete } : { texte })) {
+      $("texte").value = "";
+      photoPrete = "";
+      montrerApercu();
+    }
+    $("publier").disabled = false;
+  };
+}
+
+// Le profil a son propre formulaire : on n'y touche pas.
+if ($("form") && !surProfil) $("form").onsubmit = async ev => {
   ev.preventDefault();
   const titre = $("titre").value.trim();
   const texte = $("description").value.trim();

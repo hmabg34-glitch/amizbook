@@ -20,10 +20,25 @@
     .avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
     .choisir { display: block; margin-top: 10px; color: #0047d6; font-weight: 600; }
     [hidden] { display: none !important; }
+    .post button[hidden] { display: none; }
+    .post .actions { flex-wrap: wrap; display: flex; gap: 8px; margin-top: 10px; }
+    .post .actions button { margin: 0; }
+    .zone { margin-top: 10px; white-space: normal; }
+    .com { background: #f1f4fb; border-radius: 14px; padding: 8px 12px; margin-bottom: 6px;
+      white-space: pre-wrap; }
+    .saisie { display: flex; gap: 6px; }
+    .saisie input { flex: 1; min-width: 0; padding: 9px 14px; }
+    .post .saisie button { margin: 0; }
+    .post h3 { margin: 4px 0; white-space: normal; }
+    .post [hidden] { display: none !important; }
+    .post[hidden] { display: none; }
+    .photo-post { display: block; width: 100%; border-radius: 12px; margin-top: 8px; }
+    .photo-post[hidden], #retirer[hidden] { display: none !important; }
+    #titre-publications { margin: 20px 2px 0; }
   </style>
   <link rel="manifest" href="manifest.json">
 </head>
-<body>
+<body data-page="profil">
   <header>
     <img src="icone.png?v=12" alt="">
     <strong>AMIZ<b>BOOK</b></strong>
@@ -48,6 +63,9 @@
       <textarea id="apropos" rows="3" maxlength="300" placeholder="À propos de moi"></textarea>
       <button id="enregistrer">Enregistrer</button>
     </form>
+    <h3 id="titre-publications">Publications</h3>
+    <div id="fil"></div>
+    <p id="aucune" hidden>Aucune publication pour le moment.</p>
   </main>
   <nav>
     <a href="fil.html"><span>Fil</span></a>
@@ -153,6 +171,7 @@
     };
   </script>
   <script type="module" src="amis.js"></script>
+  <script type="module" src="publications.js?v=2"></script>
   <script type="module" src="notif.js"></script>
 </body>
 </html>
