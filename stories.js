@@ -2,7 +2,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { getFirestore, collection, doc, addDoc, deleteDoc, query, where, orderBy, limit, onSnapshot,
-  serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+  serverTimestamp, Timestamp, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAPLaEU-_h2nzlROt-hM_ucey64jDR2-HY",
@@ -64,7 +64,20 @@ style.textContent = `
   #choix-story { background: #0007; display: flex; align-items: flex-end; }
   #choix-story div { width: 100%; background: white; border-radius: 22px 22px 0 0; padding: 14px; }
   #choix-story label, #choix-story button { display: block; width: 100%; margin: 0 0 8px; padding: 14px;
-    border-radius: 16px; background: #e6edfc; color: #06103a; font-weight: 600; text-align: center; }`;
+    border-radius: 16px; background: #e6edfc; color: #06103a; font-weight: 600; text-align: center; }
+  .pied-story { display: flex; justify-content: center; gap: 14px; padding: 10px 14px 18px; }
+  .pied-story button { margin: 0; background: #fff2; color: white; border-radius: 24px; padding: 11px 22px; }
+  .pied-story button.reaction { font-size: 26px; }
+  .pied-story button.choisie { background: white; }
+  .liste-vues { position: absolute; left: 0; right: 0; bottom: 0; max-height: 60%; overflow: auto;
+    background: white; color: #06103a; border-radius: 22px 22px 0 0; padding: 14px 16px 24px; }
+  .tete-vues { display: flex; justify-content: space-between; align-items: center; padding: 0 0 8px; }
+  .tete-vues button { margin: 0; background: none; color: #06103a; padding: 4px 8px; }
+  .vue-par { display: flex; align-items: center; gap: 12px; padding: 7px 0; color: inherit; text-decoration: none; }
+  .vue-par .portrait-vue { width: 42px; height: 42px; flex: none; border-radius: 14px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center; background: #0a66ff; color: white; font-weight: 700; }
+  .vue-par .portrait-vue img { width: 100%; height: 100%; object-fit: cover; }
+  .vue-par span { flex: 1; font-weight: 600; }`;
 document.head.append(style);
 
 const bande = el("div", "stories");
@@ -125,14 +138,92 @@ function creer() {
   document.body.append(voile);
 }
 
+const fiches = new Map();
+async function fiche(uid) {
+  if (!fiches.has(uid)) fiches.set(uid, (await getDoc(doc(db, "profils", uid))).data() || {});
+  return fiches.get(uid);
+}
+
+// Sous la story d'un autre : on note la vue et on propose 💕 et 👍.
+function reagir(pied, story) {
+  const ref = doc(db, "stories", story, "vues", auth.currentUser.uid);
+  let choisie = "";
+  const boutons = ["💕", "👍"].map(r => {
+    const b = el("button", "reaction", r);
+    b.type = "button";
+    b.disabled = true;
+    b.onclick = async () => {
+      const avant = choisie;
+      choisie = choisie === r ? "" : r;
+      marquer();
+      try {
+        await setDoc(ref, choisie ? { date: serverTimestamp(), reaction: choisie } : { date: serverTimestamp() });
+      } catch (e) { choisie = avant; marquer(); alert("Erreur : " + e.code); }
+    };
+    return b;
+  });
+  const marquer = () => boutons.forEach(b => b.classList.toggle("choisie", b.textContent === choisie));
+  pied.append(...boutons);
+  getDoc(ref).then(async d => {
+    if (d.exists()) choisie = d.data().reaction || "";
+    else await setDoc(ref, { date: serverTimestamp() });
+    marquer();
+    boutons.forEach(b => b.disabled = false);
+  }).catch(e => console.error(e));
+}
+
+// Sous ma story : le nombre de vues, et qui a regardé.
+function compterVues(pied, voile, story, pause, reprendre) {
+  let vues = [], panneau;
+  const b = el("button", "", "👁️ …");
+  b.type = "button";
+  pied.append(b);
+  async function remplir() {
+    const lignes = await Promise.all(vues.map(async v => {
+      const p = await fiche(v.uid);
+      const ligne = el("a", "vue-par");
+      ligne.href = "profil.html?u=" + encodeURIComponent(v.uid);
+      const rond = el("div", "portrait-vue");
+      if (p.photo) {
+        const img = el("img");
+        img.src = p.photo;
+        img.alt = "";
+        rond.append(img);
+      } else rond.textContent = Array.from(p.nom || "?")[0].toUpperCase();
+      ligne.append(rond, el("span", "", p.nom || "Membre"), el("b", "", v.reaction || ""));
+      return ligne;
+    }));
+    const tete = el("div", "tete-vues");
+    const croix = el("button", "", "✕");
+    croix.type = "button";
+    croix.onclick = () => { panneau.remove(); panneau = null; reprendre(); };
+    tete.append(el("strong", "", "Vu par " + vues.length), croix);
+    panneau?.replaceChildren(tete, ...(lignes.length ? lignes : [el("p", "", "Personne pour le moment.")]));
+  }
+  b.onclick = () => {
+    if (panneau) return;
+    pause();
+    panneau = el("div", "liste-vues");
+    voile.append(panneau);
+    remplir().catch(e => console.error(e));
+  };
+  return onSnapshot(collection(db, "stories", story, "vues"), l => {
+    vues = l.docs.map(d => ({ uid: d.id, ...d.data() }));
+    const reactions = vues.filter(v => v.reaction).length;
+    b.textContent = "👁️ Vu " + vues.length + (reactions ? " · " + reactions + " réaction" + (reactions > 1 ? "s" : "") : "");
+    if (panneau) remplir().catch(e => console.error(e));
+  }, e => { b.textContent = "👁️ Vues indisponibles"; console.error(e); });
+}
+
 // Lecture en plein écran : toucher à droite pour avancer, à gauche pour reculer.
 function regarder(liste) {
-  let i = 0, minuterie;
+  let i = 0, minuterie, arretVues;
+  const stop = () => { clearTimeout(minuterie); if (arretVues) arretVues(); arretVues = null; };
   const voile = el("div");
   voile.id = "voile-story";
-  const fermer = () => { clearTimeout(minuterie); voile.remove(); };
+  const fermer = () => { stop(); voile.remove(); };
   function montrer() {
-    clearTimeout(minuterie);
+    stop();
     if (i >= liste.length) return fermer();
     const d = liste[i], s = d.data();
     const barres = el("div", "barres");
@@ -169,7 +260,13 @@ function regarder(liste) {
       i += ev.clientX < innerWidth / 3 ? (i ? -1 : 0) : 1;
       montrer();
     };
-    voile.replaceChildren(barres, entete, contenu);
+    const pied = el("div", "pied-story");
+    voile.replaceChildren(barres, entete, contenu, pied);
+    if (s.uid === user.uid) arretVues = compterVues(pied, voile, d.id, () => {
+      clearTimeout(minuterie);
+      barres.querySelector(".encours")?.classList.replace("encours", "vue");
+    }, () => { i++; montrer(); });
+    else reagir(pied, d.id);
     minuterie = setTimeout(() => { i++; montrer(); }, 6000);
   }
   document.body.append(voile);
