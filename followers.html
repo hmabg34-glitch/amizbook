@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>AmizBook - Followers</title>
+  <link rel="icon" href="icone.png?v=12">
+  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="manifest" href="manifest.json">
+  <style>
+    .tete { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .tete a { font-size: 32px; line-height: 1; color: #06103a; text-decoration: none; padding: 0 4px; }
+    .tete h2 { margin: 0; font-size: 21px; overflow-wrap: anywhere; }
+    .choix { display: flex; gap: 6px; margin-bottom: 12px; }
+    .choix button { flex: 1; background: transparent; color: #06103a; padding: 10px 6px; }
+    .choix button.actif { background: #d5e4ff; color: #0047d6; }
+    #titre { margin: 16px 2px 10px; }
+    .personne { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: white;
+      border-radius: 18px; padding: 11px 12px; margin-bottom: 8px; box-shadow: 0 1px 4px #0001; }
+    .photo { position: relative; flex: none; width: 54px; height: 54px; }
+    .rond { width: 100%; height: 100%; border-radius: 17px; overflow: hidden; display: flex; align-items: center;
+      justify-content: center; background: #0a66ff; color: white; font-size: 23px; font-weight: 700; text-decoration: none; }
+    .rond img { width: 100%; height: 100%; object-fit: cover; }
+    .vert { position: absolute; right: -3px; bottom: -3px; width: 15px; height: 15px; border-radius: 50%;
+      background: #31c24d; border: 3px solid white; }
+    .infos { flex: 1; min-width: 90px; }
+    .infos a { display: block; font-weight: 600; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+    .infos small { display: block; color: #6b7494; }
+    .personne button { padding: 9px 13px; font-size: 14px; border-radius: 12px; }
+    button.gris { background: #dfe3ee; color: #06103a; }
+    .reponses { display: flex; gap: 8px; width: 100%; }
+    .reponses button { flex: 1; }
+    .reponses[hidden] { display: none; }
+    #vide { color: #6b7494; }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="icone.png?v=12" alt="">
+    <strong>AMIZ<b>BOOK</b></strong>
+  </header>
+  <main>
+    <div class="tete"><a href="profil.html" aria-label="Retour">‹</a><h2 id="monnom">Followers</h2></div>
+    <div class="choix">
+      <button data-vue="followers" class="actif">Followers</button>
+      <button data-vue="amis">Ami(e)s</button>
+      <button data-vue="suivis">Suivi(e)s</button>
+    </div>
+    <input id="recherche" type="search" placeholder="🔎 Rechercher">
+    <h3 id="titre"></h3>
+    <div id="liste"></div>
+    <p id="vide" hidden></p>
+  </main>
+  <nav>
+    <a href="fil.html"><span>Fil</span></a>
+    <a href="index.html"><span>Discussion</span></a>
+    <a href="services.html"><span>Services</span></a>
+    <a href="membres.html"><span>Ami(e)s</span></a>
+    <a href="profil.html" class="actif"><span>Profil</span></a>
+  </nav>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import { getAuth, onAuthStateChanged }
+      from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot }
+      from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAPLaEU-_h2nzlROt-hM_ucey64jDR2-HY",
+      authDomain: "zunexa-3b816.firebaseapp.com",
+      projectId: "zunexa-3b816",
+      storageBucket: "zunexa-3b816.firebasestorage.app",
+      messagingSenderId: "899170188584",
+      appId: "1:899170188584:web:cf7050457773a716d6e41d"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const $ = id => document.getElementById(id);
+    const erreur = e => { if (auth.currentUser) alert("Erreur : " + e.code); };
+    const el = (balise, classe, texte) => {
+      const e = document.createElement(balise);
+      if (classe) e.className = classe;
+      if (texte) e.textContent = texte;
+      return e;
+    };
+    const simple = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+    let moi, vue = "followers";
+    const profils = new Map();     // uid -> fiche
+    const liens = new Map();       // uid -> { de, statut }
+    const presences = new Map();   // ami(e) -> dernière activité
+    const ecoutes = new Map();
+    const ouverts = new Set();     // demandes dont « Répondre » est déplié
+
+    // Followers : les ami(e)s et les demandes reçues pas encore acceptées.
+    const amis = () => [...liens].filter(([, l]) => l.statut === "accepte").map(([u]) => u);
+    const abonnes = () => [...liens].filter(([, l]) => l.statut === "attente" && l.de !== moi).map(([u]) => u);
+    const suivis = () => [...liens].filter(([, l]) => l.statut === "attente" && l.de === moi).map(([u]) => u);
+    const reference = autre => doc(db, "amis", [moi, autre].sort().join("_"));
+
+    function bouton(texte, action, gris) {
+      const b = el("button", gris ? "gris" : "", texte);
+      b.type = "button";
+      b.onclick = async () => {
+        b.disabled = true;
+        try { await action(); }
+        catch (e) { erreur(e); }
+        b.disabled = false;
+      };
+      return b;
+    }
+
+    function detail(uid) {
+      const lien = liens.get(uid);
+      if (lien.statut === "attente") return lien.de === moi ? "Demande envoyée" : "Te suit";
+      const vu = presences.get(uid);
+      const min = Math.floor((Date.now() - vu) / 60000);
+      if (!vu || min >= 1440) return "Ami(e)";
+      if (min < 3) return "En ligne";
+      return "En ligne il y a " + (min < 60 ? min + " min" : Math.floor(min / 60) + " h");
+    }
+
+    function carte(uid) {
+      const p = profils.get(uid) || {};
+      const lien = liens.get(uid);
+      const adresse = "profil.html?u=" + encodeURIComponent(uid);
+      const c = el("div", "personne");
+      const photo = el("div", "photo");
+      const rond = el("a", "rond");
+      rond.href = adresse;
+      if (p.photo) {
+        const img = el("img");
+        img.src = p.photo;
+        img.alt = "";
+        rond.append(img);
+      } else rond.textContent = Array.from(p.nom || "?")[0].toUpperCase();
+      photo.append(rond);
+      if (lien.statut === "accepte" && detail(uid) === "En ligne") photo.append(el("span", "vert"));
+      const infos = el("div", "infos");
+      const nom = el("a", "", p.nom || "Membre");
+      nom.href = adresse;
+      infos.append(nom, el("small", "", detail(uid)));
+      c.append(photo, infos);
+
+      if (lien.statut === "accepte")
+        c.append(bouton("Message", () => { location.href = "prive.html?u=" + encodeURIComponent(uid); }));
+      else if (lien.de === moi)
+        c.append(bouton("Annuler", () => deleteDoc(reference(uid)), true));
+      else {
+        const choix = el("div", "reponses");
+        choix.hidden = !ouverts.has(uid);
+        choix.append(bouton("🤝 Accepter", () => updateDoc(reference(uid), { statut: "accepte" })),
+          bouton("Refuser", () => deleteDoc(reference(uid)), true));
+        c.append(bouton("Répondre ▾", () => {
+          choix.hidden = !choix.hidden;
+          choix.hidden ? ouverts.delete(uid) : ouverts.add(uid);
+        }, true), choix);
+      }
+      return c;
+    }
+
+    function dessiner() {
+      const [liste, titre, vide] = {
+        followers: [[...abonnes(), ...amis()], n => n + " follower" + (n > 1 ? "s" : ""), "Pas encore de follower."],
+        amis: [amis(), n => n + " ami(e)" + (n > 1 ? "s" : ""), "Tu n'as pas encore d'ami(e)."],
+        suivis: [suivis(), n => n + " suivi(e)" + (n > 1 ? "s" : ""), "Tu n'as aucune demande en attente."]
+      }[vue];
+      const mots = simple($("recherche").value).split(/\s+/).filter(Boolean);
+      const montres = liste.filter(uid => {
+        const p = profils.get(uid) || {};
+        const texte = simple([p.nom, p.metier, p.ville].join(" "));
+        return mots.every(m => texte.includes(m));
+      });
+      $("titre").textContent = titre(liste.length);
+      $("liste").replaceChildren(...montres.map(carte));
+      $("vide").textContent = mots.length ? "Aucun résultat." : vide;
+      $("vide").hidden = montres.length > 0;
+    }
+
+    function suivrePresences() {
+      const liste = amis();
+      for (const [uid, arret] of ecoutes) if (!liste.includes(uid)) {
+        arret();
+        ecoutes.delete(uid);
+        presences.delete(uid);
+      }
+      for (const uid of liste) if (!ecoutes.has(uid))
+        ecoutes.set(uid, onSnapshot(doc(db, "presence", uid), d => {
+          const v = d.data({ serverTimestamps: "estimate" });
+          if (v) presences.set(uid, v.vu.toMillis());
+          dessiner();
+        }, e => console.error(e)));
+    }
+
+    for (const b of document.querySelectorAll(".choix button")) b.onclick = () => {
+      vue = b.dataset.vue;
+      document.querySelectorAll(".choix button").forEach(x => x.classList.toggle("actif", x === b));
+      dessiner();
+    };
+    $("recherche").oninput = dessiner;
+    setInterval(() => { if (moi) dessiner(); }, 30000);
+
+    let arret;
+    onAuthStateChanged(auth, async user => {
+      if (arret) arret();
+      if (!user) { location.href = "Connexion.html"; return; }
+      moi = user.uid;
+      getDoc(doc(db, "profils", moi)).then(f => { if (f.data()?.nom) $("monnom").textContent = f.data().nom; }, erreur);
+      arret = onSnapshot(query(collection(db, "amis"), where("membres", "array-contains", moi)), async l => {
+        liens.clear();
+        for (const d of l.docs) {
+          const a = d.data();
+          liens.set(a.membres.find(m => m !== moi), { de: a.de, statut: a.statut });
+        }
+        try {
+          await Promise.all([...liens.keys()].filter(u => !profils.has(u)).map(async u => {
+            profils.set(u, (await getDoc(doc(db, "profils", u))).data() || {});
+          }));
+        } catch (e) { erreur(e); }
+        suivrePresences();
+        dessiner();
+      }, erreur);
+    });
+  </script>
+  <script type="module" src="notif.js"></script>
+</body>
+</html>

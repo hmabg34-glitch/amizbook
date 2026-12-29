@@ -26,7 +26,8 @@
     .fiche h2 { margin: 6px 12px; font-size: 25px; overflow-wrap: anywhere; }
     .fiche p { margin: 6px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .chiffres { display: flex; justify-content: center; gap: 10px; margin: 10px 14px; }
-    .chiffres div { min-width: 92px; background: #eef2fb; border-radius: 16px; padding: 8px 10px; font-size: 13px; }
+    .chiffres > * { color: inherit; text-decoration: none; }
+    .chiffres > * { min-width: 92px; background: #eef2fb; border-radius: 16px; padding: 8px 10px; font-size: 13px; }
     .chiffres b { display: block; font-size: 21px; color: #0a55e8; }
     .etiquettes { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 14px; }
     .etiquettes span { background: #e6edfc; border-radius: 14px; padding: 6px 12px; font-size: 14px; font-weight: 600; }
@@ -86,7 +87,7 @@
       <p id="vapropos"></p>
       <div class="etiquettes"><span id="vmetier"></span><span id="vville"></span></div>
       <div class="chiffres">
-        <div id="camis" hidden><b id="namis">0</b>Ami(e)s</div>
+        <a id="camis" href="followers.html" hidden><b id="namis">0</b>Followers ›</a>
         <div><b id="npub">0</b>Publications</div>
       </div>
       <div class="rangee" data-amis>
@@ -264,7 +265,8 @@
         if (moi) {
           $("changer").hidden = $("modifier").hidden = $("camis").hidden = false;
           onSnapshot(query(collection(db, "amis"), where("membres", "array-contains", uid)),
-            l => { $("namis").textContent = l.docs.filter(d => d.data().statut === "accepte").length; },
+            l => { $("namis").textContent = l.docs.map(d => d.data())
+              .filter(a => a.statut === "accepte" || a.de !== uid).length; },
             e => console.error(e));
         }
         if (!moi) {
