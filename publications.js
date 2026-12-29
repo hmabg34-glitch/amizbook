@@ -3,7 +3,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebas
 import { getAuth, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { getFirestore, collection, addDoc, query, orderBy, limit, limitToLast, where,
-  onSnapshot, serverTimestamp, updateDoc, deleteDoc, arrayUnion, arrayRemove }
+  onSnapshot, serverTimestamp, updateDoc, deleteDoc, arrayUnion, arrayRemove,
+  doc, setDoc, documentId }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -23,6 +24,25 @@ const $ = id => document.getElementById(id);
 const seulementServices = document.body.dataset.page === "services";
 // Sur un profil, on ne montre que les publications de ce membre.
 const surProfil = document.body.dataset.page === "profil";
+const surEnregistres = document.body.dataset.page === "enregistres";
+const db = getFirestore(app);
+// Un lien partagé ouvre une seule publication : fil.html?p=…
+const seule = new URLSearchParams(location.search).get("p");
+let enregistres = new Set();
+
+const style = document.createElement("style");
+style.textContent = `
+  .post { position: relative; }
+  .post .points { position: absolute; top: 4px; right: 6px; margin: 0; padding: 4px 10px; background: none;
+    color: #6b7494; font-size: 24px; line-height: 1; }
+  .post > small, .post > h3 { padding-right: 40px; }
+  #voile-post { position: fixed; inset: 0; background: #0006; display: flex; align-items: flex-end; z-index: 9; }
+  #menu-post { width: 100%; max-height: 80vh; overflow: auto; background: white; border-radius: 22px 22px 0 0;
+    padding: 10px 10px 18px; }
+  #menu-post button { display: flex; gap: 14px; width: 100%; margin: 0; padding: 14px 12px; background: none;
+    color: #06103a; text-align: left; font-size: 16px; }
+  #menu-post button.rouge { color: #d11a2a; }`;
+document.head.append(style);
 
 const simple = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function filtrer() {
@@ -83,7 +103,7 @@ function creerCarte(ref) {
   const modifier = el("button", "", "✏️");
   modifier.title = "Modifier";
   modifier.hidden = true;
-  actions.append(jaime, commenter, contacter, modifier, supprimer);
+  actions.append(jaime, commenter, contacter);
 
   // Formulaire de modification, caché jusqu'au clic sur ✏️.
   const edition = el("div", "zone"), eTitre = el("input"), eVille = el("input");
@@ -101,10 +121,14 @@ function creerCarte(ref) {
   const image = el("img", "photo-post");
   image.alt = "Photo de la publication";
   image.hidden = true;
-  carte.append(badge, titre, entete, texte, image, edition, actions, zone);
+  const points = el("button", "points", "⋯");
+  points.type = "button";
+  points.setAttribute("aria-label", "Options de la publication");
+  carte.append(points, badge, titre, entete, texte, image, edition, actions, zone);
 
   const c = { carte, badge, titre, entete, texte, image, jaime, contacter, modifier, supprimer,
-    data: null, arret: null };
+    data: null, arret: null, saisie, commenter };
+  points.onclick = () => ouvrirMenu(ref, c);
   const fermer = () => { edition.hidden = true; texte.hidden = false; };
   annuler.onclick = fermer;
   modifier.onclick = () => {
@@ -158,24 +182,80 @@ function creerCarte(ref) {
   return c;
 }
 
+function cacheLocal(user, id) {
+  const cle = "masques_" + user.uid;
+  let liste = [];
+  try { liste = JSON.parse(localStorage.getItem(cle)) || []; } catch (e) {}
+  if (id) {
+    liste.push(id);
+    try { localStorage.setItem(cle, JSON.stringify(liste.slice(-200))); } catch (e) {}
+  }
+  return new Set(liste);
+}
+
+function ouvrirMenu(ref, c) {
+  const user = auth.currentUser;
+  const p = c.data;
+  const mienne = p.uid === user.uid;
+  const id = ref.id;
+  const adresse = new URL("fil.html?p=" + encodeURIComponent(id), location.href).href;
+  const voile = el("div"), menu = el("div");
+  voile.id = "voile-post";
+  menu.id = "menu-post";
+  voile.append(menu);
+  voile.onclick = ev => { if (ev.target === voile) voile.remove(); };
+  function choix(icone, texte, action, rouge) {
+    const b = el("button", rouge ? "rouge" : "");
+    b.type = "button";
+    b.append(el("span", "", icone), el("span", "", texte));
+    b.onclick = async () => {
+      voile.remove();
+      try { await action(); }
+      catch (e) { if (e.name !== "AbortError") alert("Erreur : " + (e.code || e.message)); }
+    };
+    menu.append(b);
+  }
+  async function copier() {
+    try {
+      await navigator.clipboard.writeText(adresse);
+      alert("Lien copié ✅");
+    } catch (e) { prompt("Copie ce lien :", adresse); }
+  }
+  const garde = enregistres.has(id);
+  choix("🔖", garde ? "Retirer des enregistrements" : "Enregistrer la publication", async () => {
+    await setDoc(doc(db, "enregistres", user.uid),
+      { ids: garde ? arrayRemove(id) : arrayUnion(id) }, { merge: true });
+    alert(garde ? "Retirée des enregistrements." : "Enregistrée ✅ Retrouve-la dans ton Profil.");
+  });
+  choix("↗️", "Partager", () => navigator.share
+    ? navigator.share({ title: "AmizBook", text: (p.texte || "").slice(0, 100), url: adresse })
+    : copier());
+  choix("🔗", "Copier le lien", copier);
+  if (mienne) {
+    choix("✏️", "Modifier la publication", () => c.modifier.onclick());
+    choix("💬", p.sansCommentaires ? "Activer les commentaires" : "Désactiver les commentaires",
+      () => updateDoc(ref, { sansCommentaires: !p.sansCommentaires }));
+  } else {
+    choix("🙈", "Masquer la publication", () => {
+      cacheLocal(user, id);
+      c.carte.style.display = "none";
+    });
+  }
+  if (mienne || ADMINS.includes(user.uid))
+    choix("🗑️", "Supprimer la publication", () => c.supprimer.onclick(), true);
+  document.body.append(voile);
+}
+
 function vider() {
   cartes.forEach(c => c.arret && c.arret());
   cartes.clear();
   $("fil").replaceChildren();
 }
 
-let arret;
-onAuthStateChanged(auth, user => {
-  if (arret) arret();
-  vider();
-  if (!user) { location.href = "Connexion.html"; return; }
-  const membre = new URLSearchParams(location.search).get("u") || user.uid;
-  const demande = surProfil
-    ? query(publications, where("uid", "==", membre), limit(30))
-    : seulementServices
-    ? query(publications, where("type", "==", "service"), limit(100))
-    : query(publications, orderBy("date", "desc"), limit(30));
-  arret = onSnapshot(demande, liste => {
+let arrets = [], arretListe;
+function afficherListe(user, demande) {
+  const masques = cacheLocal(user);
+  arretListe = onSnapshot(demande, liste => {
     const quand = d => d.data({ serverTimestamps: "estimate" }).date.toDate().getTime();
     [...liste.docs].sort((a, b) => quand(b) - quand(a)).forEach((d, i) => {
       const p = d.data({ serverTimestamps: "estimate" });
@@ -195,6 +275,9 @@ onAuthStateChanged(auth, user => {
       c.titre.textContent = p.titre || "";
       if (service && p.ville) c.entete.append(" · 📍 " + p.ville);
       c.data = p;
+      c.saisie.hidden = !!p.sansCommentaires;
+      c.commenter.textContent = p.sansCommentaires ? "💬 Commentaires désactivés" : "💬 Commenter";
+      c.carte.style.display = masques.has(d.id) && !seule ? "none" : "";
       if (p.modifie) c.entete.append(" · modifié");
       c.modifier.hidden = p.uid !== user.uid;
       c.contacter.hidden = !service || p.uid === user.uid;
@@ -223,7 +306,47 @@ onAuthStateChanged(auth, user => {
     filtrer();
     if ($("aucune")) $("aucune").hidden = liste.docs.length > 0;
   }, e => alert("Erreur : " + e.code));
+}
+
+onAuthStateChanged(auth, user => {
+  arrets.forEach(a => a());
+  arrets = [];
+  if (arretListe) arretListe();
+  vider();
+  if (!user) { location.href = "Connexion.html"; return; }
+  let premiere = true, derniersIds = "";
+  arrets.push(onSnapshot(doc(db, "enregistres", user.uid), fiche => {
+    const ids = fiche.data()?.ids || [];
+    enregistres = new Set(ids);
+    if (!surEnregistres) return;
+    // Page « Enregistrées » : les 30 dernières publications gardées.
+    const choisis = ids.slice(-30);
+    if (!premiere && choisis.join() === derniersIds) return;
+    premiere = false;
+    derniersIds = choisis.join();
+    if (arretListe) arretListe();
+    vider();
+    $("aucune").hidden = choisis.length > 0;
+    if (choisis.length) afficherListe(user, query(publications, where(documentId(), "in", choisis)));
+  }, e => alert("Erreur : " + e.code)));
+  if (surEnregistres) return;
+  const membre = new URLSearchParams(location.search).get("u") || user.uid;
+  afficherListe(user, seule && !surProfil
+    ? query(publications, where(documentId(), "==", seule))
+    : surProfil
+    ? query(publications, where("uid", "==", membre), limit(30))
+    : seulementServices
+    ? query(publications, where("type", "==", "service"), limit(100))
+    : query(publications, orderBy("date", "desc"), limit(30)));
 });
+
+// Depuis un lien partagé, un bouton ramène à tout le fil.
+if (seule && !surProfil && $("publier")) {
+  const retour = el("a", "", "← Voir tout le fil");
+  retour.href = "fil.html";
+  retour.style.cssText = "display:block;margin-top:12px;font-weight:700;color:#0047d6";
+  $("fil").before(retour);
+}
 
 async function publier(champs) {
   const user = auth.currentUser;

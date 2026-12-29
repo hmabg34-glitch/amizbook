@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>AmizBook - Enregistrées</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icone.png?v=12">
+  <link rel="apple-touch-icon" href="icone.png?v=12">
+  <link rel="stylesheet" href="style.css?v=12">
+  <style>
+    .post button[hidden] { display: none; }
+    .post .actions { flex-wrap: wrap; display: flex; gap: 8px; margin-top: 10px; }
+    .post .actions button { margin: 0; }
+    .zone { margin-top: 10px; white-space: normal; }
+    .com { background: #f1f4fb; border-radius: 14px; padding: 8px 12px; margin-bottom: 6px;
+      white-space: pre-wrap; }
+    .saisie { display: flex; gap: 6px; }
+    .saisie input { flex: 1; min-width: 0; padding: 9px 14px; }
+    .post .saisie button { margin: 0; }
+    .post h3 { margin: 4px 0; white-space: normal; }
+    .post [hidden] { display: none !important; }
+    .post[hidden] { display: none; }
+    .photo-post { display: block; width: 100%; border-radius: 12px; margin-top: 8px; }
+    .photo-post[hidden], #retirer[hidden] { display: none !important; }
+    .ajout { display: block; text-align: center; margin-top: 8px; padding: 11px; border-radius: 22px;
+      background: #e6edfc; color: #0047d6; font-weight: 600; }
+  </style>
+</head>
+<body data-page="enregistres">
+  <header>
+    <img src="icone.png?v=12" alt="">
+    <strong>AMIZ<b>BOOK</b></strong>
+  </header>
+  <main>
+    <h3><a href="profil.html" style="text-decoration:none;color:inherit">‹</a> 🔖 Publications enregistrées</h3>
+    <div id="fil"></div>
+    <p id="aucune" hidden>Aucune publication enregistrée. Touche ⋯ sur une publication.</p>
+  </main>
+  <nav>
+    <a href="fil.html"><span>Fil</span></a>
+    <a href="index.html"><span>Discussion</span></a>
+    <a href="services.html"><span>Services</span></a>
+    <a href="membres.html"><span>Membres</span></a>
+    <a href="profil.html" class="actif"><span>Profil</span></a>
+  </nav>
+  <script type="module" src="publications.js?v=3"></script>
+  <script type="module" src="notif.js"></script>
+</body>
+</html>
