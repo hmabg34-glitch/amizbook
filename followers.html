@@ -66,6 +66,8 @@
     import { getFirestore, doc, getDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
+    import { prevenir } from "./notifier.js";
+
     const firebaseConfig = {
       apiKey: "AIzaSyAPLaEU-_h2nzlROt-hM_ucey64jDR2-HY",
       authDomain: "zunexa-3b816.firebaseapp.com",
@@ -152,7 +154,7 @@
       else {
         const choix = el("div", "reponses");
         choix.hidden = !ouverts.has(uid);
-        choix.append(bouton("🤝 Accepter", () => updateDoc(reference(uid), { statut: "accepte" })),
+        choix.append(bouton("🤝 Accepter", () => updateDoc(reference(uid), { statut: "accepte" }).then(() => prevenir(uid, "accepte"))),
           bouton("Refuser", () => deleteDoc(reference(uid)), true));
         c.append(bouton("Répondre ▾", () => {
           choix.hidden = !choix.hidden;

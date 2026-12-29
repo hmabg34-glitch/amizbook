@@ -7,6 +7,8 @@ import { getFirestore, collection, addDoc, query, orderBy, limit, limitToLast, w
   doc, setDoc, documentId }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
+import { prevenir } from "./notifier.js";
+
 const firebaseConfig = {
   apiKey: "AIzaSyAPLaEU-_h2nzlROt-hM_ucey64jDR2-HY",
   authDomain: "zunexa-3b816.firebaseapp.com",
@@ -177,6 +179,7 @@ function creerCarte(ref) {
     try {
       await addDoc(commentaires, { uid: user.uid, nom: nomDe(user),
         texte: t, date: serverTimestamp() });
+      prevenir(c.data.uid, "commentaire", ref.id);
     } catch (e) { champ.value = t; alert("Erreur : " + e.code); }
   };
   return c;
@@ -291,6 +294,7 @@ function afficherListe(user, demande) {
         try {
           await updateDoc(d.ref, {
             jaime: aime ? arrayRemove(user.uid) : arrayUnion(user.uid) });
+          if (!aime) prevenir(p.uid, "jaime", d.id);
         } catch (e) { alert("Erreur : " + e.code); }
       };
       if ($("fil").children[i] !== c.carte)

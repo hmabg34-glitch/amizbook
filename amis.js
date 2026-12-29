@@ -4,6 +4,8 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getFirestore, collection, doc, getDoc, setDoc, updateDoc, deleteDoc, query, where,
   onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
+import { prevenir } from "./notifier.js";
+
 const firebaseConfig = {
   apiKey: "AIzaSyAPLaEU-_h2nzlROt-hM_ucey64jDR2-HY",
   authDomain: "zunexa-3b816.firebaseapp.com",
@@ -45,7 +47,8 @@ onAuthStateChanged(getAuth(app), user => {
     const zone = el("div", "", "zone-amis");
     if (!lien)
       zone.append(bouton("➕ Ajouter comme ami(e)", () =>
-        setDoc(ref, { membres: paire, de: moi, statut: "attente", date: serverTimestamp() })));
+        setDoc(ref, { membres: paire, de: moi, statut: "attente", date: serverTimestamp() })
+          .then(() => prevenir(autre, "demande"))));
     else if (lien.statut === "accepte")
       zone.append(el("span", "✅ Ami(e)s"), bouton("Retirer", async () => {
         if (confirm("Retirer cet(te) ami(e) ?")) await deleteDoc(ref);
@@ -53,7 +56,8 @@ onAuthStateChanged(getAuth(app), user => {
     else if (lien.de === moi)
       zone.append(el("span", "⏳ Demande envoyée "), bouton("Annuler", () => deleteDoc(ref), true));
     else
-      zone.append(bouton("Accepter", () => updateDoc(ref, { statut: "accepte" })),
+      zone.append(bouton("Accepter", () => updateDoc(ref, { statut: "accepte" })
+        .then(() => prevenir(autre, "accepte"))),
         bouton("Refuser", () => deleteDoc(ref), true));
     return zone;
   }

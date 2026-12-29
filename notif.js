@@ -31,6 +31,20 @@ function afficher(onglet, n) {
   if (n > 0) a.dataset.n = n > 15 ? "+15" : n;
   else delete a.dataset.n;
 }
+// La cloche des notifications s'ajoute au menu de toutes les pages.
+const menu = document.querySelector("nav");
+if (menu && !menu.querySelector('a[href="notifications.html"]')) {
+  const cloche = document.createElement("a");
+  cloche.href = "notifications.html";
+  const nom = document.createElement("span");
+  nom.textContent = "Notifications";
+  cloche.append(nom);
+  menu.querySelector('a[href="profil.html"]').before(cloche);
+}
+const style = document.createElement("style");
+style.textContent = 'nav a[href="notifications.html"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202a7%207%200%200%200-7%207v4.5L3%2017v1.500h18V17l-2-3.500V9a7%207%200%200%200-7-7zm-2.500%2018a2.500%202.500%200%200%200%205%200z%27/%3E%3C/svg%3E"); } body:has(nav a.actif[href="notifications.html"]) { --dessin: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202a7%207%200%200%200-7%207v4.5L3%2017v1.500h18V17l-2-3.500V9a7%207%200%200%200-7-7zm-2.500%2018a2.500%202.500%200%200%200%205%200z%27/%3E%3C/svg%3E"); }';
+document.head.append(style);
+
 const millis = d => d.data({ serverTimestamps: "estimate" }).date.toMillis();
 const depuis = (ref, t) => query(ref, where("date", ">", Timestamp.fromMillis(t)),
   orderBy("date", "desc"), limit(50));
@@ -79,6 +93,14 @@ onAuthStateChanged(getAuth(app), user => {
       }
     }, erreur));
   }
+  const cle = "vu_" + moi + "_notifs";
+  const avis = collection(db, "notifications", moi, "items");
+  arrets.push(onSnapshot(query(avis, orderBy("date", "desc"), limit(20)), l => {
+    if (page === "notifications.html" && !document.hidden)
+      garder(cle, Math.max(Date.now(), ...l.docs.map(millis)));
+    afficher("notifications.html", l.docs.filter(d => millis(d) > lire(cle)).length);
+  }, erreur));
+
   suivre("publications", [
     { page: "fil.html", garde: () => true },
     { page: "services.html", garde: m => m.type === "service" }]);

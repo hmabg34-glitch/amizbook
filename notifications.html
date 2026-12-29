@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>AmizBook - Notifications</title>
+  <link rel="icon" href="icone.png?v=12">
+  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="manifest" href="manifest.json">
+  <style>
+    .tete { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .tete h2 { flex: 1; margin: 0; font-size: 24px; }
+    .tete button { margin: 0; padding: 8px 14px; font-size: 14px; background: #e6edfc; color: #0047d6; }
+    .avis { display: flex; align-items: center; gap: 12px; background: white; border-radius: 18px;
+      padding: 11px 12px; margin-bottom: 8px; box-shadow: 0 1px 4px #0001; }
+    .avis.neuf { background: #dbe9ff; }
+    .avis a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+    .rond { position: relative; flex: none; width: 56px; height: 56px; border-radius: 18px; display: flex;
+      align-items: center; justify-content: center; background: #0a66ff; color: white; font-size: 23px; font-weight: 700; }
+    .rond img { width: 100%; height: 100%; object-fit: cover; border-radius: 18px; }
+    .rond i { position: absolute; right: -6px; bottom: -6px; width: 26px; height: 26px; border-radius: 50%;
+      background: white; font-size: 14px; font-style: normal; display: flex; align-items: center;
+      justify-content: center; box-shadow: 0 1px 4px #0003; }
+    .avis small { display: block; color: #6b7494; }
+    .avis > button { margin: 0; padding: 6px 8px; background: none; color: #6b7494; }
+    #vide { color: #6b7494; }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="icone.png?v=12" alt="">
+    <strong>AMIZ<b>BOOK</b></strong>
+  </header>
+  <main>
+    <div class="tete"><h2>Notifications</h2><button id="lu" type="button">✓ Tout lu</button></div>
+    <div id="liste"></div>
+    <p id="vide" hidden>Aucune notification pour le moment.</p>
+  </main>
+  <nav>
+    <a href="fil.html"><span>Fil</span></a>
+    <a href="index.html"><span>Discussion</span></a>
+    <a href="services.html"><span>Services</span></a>
+    <a href="membres.html"><span>Ami(e)s</span></a>
+    <a href="notifications.html" class="actif"><span>Notifications</span></a>
+    <a href="profil.html"><span>Profil</span></a>
+  </nav>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import { getAuth, onAuthStateChanged }
+      from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, deleteDoc, collection, query, orderBy, limit, onSnapshot }
+      from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAPLaEU-_h2nzlROt-hM_ucey64jDR2-HY",
+      authDomain: "zunexa-3b816.firebaseapp.com",
+      projectId: "zunexa-3b816",
+      storageBucket: "zunexa-3b816.firebasestorage.app",
+      messagingSenderId: "899170188584",
+      appId: "1:899170188584:web:cf7050457773a716d6e41d"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const $ = id => document.getElementById(id);
+    const el = (balise, classe, texte) => {
+      const e = document.createElement(balise);
+      if (classe) e.className = classe;
+      if (texte) e.textContent = texte;
+      return e;
+    };
+    const TYPES = {
+      jaime: ["❤️", "a aimé ta publication.", c => "fil.html?p=" + encodeURIComponent(c)],
+      commentaire: ["💬", "a commenté ta publication.", c => "fil.html?p=" + encodeURIComponent(c)],
+      demande: ["👤", "t'a envoyé une invitation.", () => "followers.html"],
+      accepte: ["🤝", "a accepté ton invitation.", (c, de) => "profil.html?u=" + encodeURIComponent(de)]
+    };
+    const profils = new Map();
+    let vuAvant = 0, docs = [];
+
+    function depuis(t) {
+      const min = Math.max(1, Math.floor((Date.now() - t) / 60000));
+      if (min < 60) return min + " min";
+      if (min < 1440) return Math.floor(min / 60) + " h";
+      return Math.floor(min / 1440) + " j";
+    }
+
+    async function dessiner() {
+      const lignes = await Promise.all(docs.filter(d => TYPES[d.data().type]).map(async d => {
+        const n = d.data({ serverTimestamps: "estimate" });
+        if (!profils.has(n.de)) profils.set(n.de, (await getDoc(doc(db, "profils", n.de))).data() || {});
+        const p = profils.get(n.de);
+        const [icone, phrase, adresse] = TYPES[n.type];
+        const date = n.date.toMillis();
+        const ligne = el("div", "avis" + (date > vuAvant ? " neuf" : ""));
+        const lien = el("a");
+        lien.href = adresse(n.cible, n.de);
+        const rond = el("div", "rond");
+        if (p.photo) {
+          const img = el("img");
+          img.src = p.photo;
+          img.alt = "";
+          rond.append(img);
+        } else rond.textContent = Array.from(p.nom || "?")[0].toUpperCase();
+        rond.append(el("i", "", icone));
+        const texte = el("div");
+        texte.append(el("strong", "", p.nom || "Membre"), " " + phrase, el("small", "", depuis(date)));
+        lien.append(rond, texte);
+        const retirer = el("button", "", "✕");
+        retirer.title = "Supprimer";
+        retirer.onclick = () => deleteDoc(d.ref).catch(e => alert("Erreur : " + e.code));
+        ligne.append(lien, retirer);
+        return ligne;
+      }));
+      $("liste").replaceChildren(...lignes);
+      $("vide").hidden = lignes.length > 0;
+    }
+
+    $("lu").onclick = () => { vuAvant = Date.now(); dessiner(); };
+
+    let arret;
+    onAuthStateChanged(auth, user => {
+      if (arret) arret();
+      if (!user) { location.href = "Connexion.html"; return; }
+      try { vuAvant = Number(localStorage.getItem("vu_" + user.uid + "_notifs")) || 0; } catch (e) {}
+      arret = onSnapshot(query(collection(db, "notifications", user.uid, "items"), orderBy("date", "desc"), limit(40)),
+        l => { docs = l.docs; dessiner().catch(e => alert("Erreur : " + e.code)); },
+        e => alert("Erreur : " + e.code));
+    });
+  </script>
+  <script type="module" src="notif.js"></script>
+</body>
+</html>

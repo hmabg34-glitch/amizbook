@@ -82,6 +82,8 @@
     import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where,
       onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
+    import { prevenir } from "./notifier.js";
+
     const firebaseConfig = {
       apiKey: "AIzaSyAPLaEU-_h2nzlROt-hM_ucey64jDR2-HY",
       authDomain: "zunexa-3b816.firebaseapp.com",
@@ -155,13 +157,13 @@
       const ref = reference(autre);
       if (!lien) return [
         bouton("Ajouter", () => setDoc(ref, { membres: [moi, autre].sort(), de: moi,
-          statut: "attente", date: serverTimestamp() })),
+          statut: "attente", date: serverTimestamp() }).then(() => prevenir(autre, "demande"))),
         bouton("Retirer", () => { caches.add(autre); dessiner(); }, true)];
       if (lien.statut === "accepte") return [ecrire(autre), bouton("Retirer", async () => {
         if (confirm("Retirer cet(te) ami(e) ?")) await deleteDoc(ref);
       }, true)];
       if (lien.de === moi) return [bouton("Annuler la demande", () => deleteDoc(ref), true)];
-      return [bouton("🤝 Accepter", () => updateDoc(ref, { statut: "accepte" })),
+      return [bouton("🤝 Accepter", () => updateDoc(ref, { statut: "accepte" }).then(() => prevenir(autre, "accepte"))),
         bouton("Refuser", () => deleteDoc(ref), true)];
     }
 
