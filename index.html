@@ -119,7 +119,9 @@
         l => { docs = l.docs; dessiner().catch(erreur); }, erreur);
     });
 
-    $("sortir").onclick = () => signOut(auth);
+    $("sortir").onclick = () => {
+      if (confirm("Voulez-vous vraiment vous déconnecter ?")) signOut(auth);
+    };
   </script>
   <script type="module" src="notif.js"></script>
 </body>
