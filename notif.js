@@ -1,7 +1,7 @@
 // Compteurs rouges sur les onglets : 1 à 15, puis « +15 ».
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, collection, doc, setDoc, serverTimestamp, query, where, orderBy, limit, onSnapshot, Timestamp }
+import { getAuth, onAuthStateChanged, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, collection, doc, setDoc, serverTimestamp, query, where, orderBy, limit, onSnapshot, Timestamp, getDoc }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -135,3 +135,150 @@ onAuthStateChanged(getAuth(app), user => {
   addEventListener("vu", compterPrives);
   addEventListener("pageshow", compterPrives);
 });
+
+// Menu ☰ : il s'ouvre depuis le côté droit.
+const logo = document.querySelector("header > strong");
+if (logo) {
+  const css = document.createElement("style");
+  css.textContent = `
+    .ouvrir-menu { margin: 0 0 0 auto; padding: 6px 12px; background: #e6edfc; color: #06103a; font-size: 22px;
+      line-height: 1.2; border-radius: 14px; }
+    #fond-menu { position: fixed; inset: 0; z-index: 30; background: #0007; }
+    #tiroir { position: absolute; top: 0; right: 0; bottom: 0; width: min(88%, 360px); overflow-y: auto;
+      background: #eef2fb; color: #06103a; padding: 14px 14px 30px; text-align: left;
+      border-radius: 24px 0 0 24px; animation: glisse .22s ease-out; }
+    @keyframes glisse { from { transform: translateX(100%); } }
+    #tiroir .haut-menu { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    #tiroir h2 { margin: 0; font-size: 25px; }
+    #tiroir button { margin: 0; font: inherit; }
+    #tiroir .fermer { background: none; color: #06103a; font-size: 22px; padding: 4px 8px; }
+    #tiroir .ligne, #tiroir .tuile { display: flex; width: 100%; background: white; color: #06103a;
+      text-decoration: none; text-align: left; font-weight: 600; border-radius: 18px; box-shadow: 0 1px 4px #0001; }
+    #tiroir .ligne { align-items: center; gap: 12px; padding: 13px 14px; margin-bottom: 8px; }
+    #tiroir .tuiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    #tiroir .tuile { flex-direction: column; gap: 6px; padding: 13px 14px; }
+    #tiroir .tuile b { font-size: 25px; }
+    #tiroir .portrait-menu { width: 46px; height: 46px; flex: none; border-radius: 15px; overflow: hidden;
+      display: flex; align-items: center; justify-content: center; background: #0a66ff; color: white; font-size: 20px; }
+    #tiroir .portrait-menu img { width: 100%; height: 100%; object-fit: cover; }
+    #tiroir small { display: block; font-weight: 400; color: #6b7494; }
+    #tiroir summary { padding: 14px 4px; font-weight: 700; border-top: 1px solid #cfd8ef; cursor: pointer; }
+    #tiroir .quitter { color: #d11a2a; margin-top: 6px; }`;
+  document.head.append(css);
+
+  const auth = getAuth(app);
+  const creer = (balise, classe, texte) => {
+    const e = document.createElement(balise);
+    if (classe) e.className = classe;
+    if (texte) e.textContent = texte;
+    return e;
+  };
+  let fond = null;
+  const retirer = () => { if (fond) fond.remove(); fond = null; };
+  // La touche « retour » du téléphone ferme aussi le menu.
+  const fermer = () => { retirer(); if (history.state?.menu) history.back(); };
+  addEventListener("popstate", retirer);
+  addEventListener("pagehide", retirer);
+
+  function lien(classe, icone, texte, adresse) {
+    const a = creer("a", classe);
+    a.href = adresse;
+    a.append(creer(classe === "tuile" ? "b" : "span", "", icone), creer("span", "", texte));
+    return a;
+  }
+  function action(icone, texte, faire, classe = "") {
+    const b = creer("button", "ligne " + classe);
+    b.type = "button";
+    b.append(creer("span", "", icone), creer("span", "", texte));
+    b.onclick = async () => {
+      try { await faire(); }
+      catch (e) { if (e.name !== "AbortError") alert("Erreur : " + (e.code || e.message)); }
+    };
+    return b;
+  }
+  function section(titre, ...contenu) {
+    const d = creer("details");
+    d.append(creer("summary", "", titre), ...contenu);
+    return d;
+  }
+
+  async function inviter() {
+    const adresse = new URL("Connexion.html", location.href).href;
+    const texte = "Rejoins-moi sur AmizBook 🎉";
+    if (navigator.share) return navigator.share({ title: "AmizBook", text: texte, url: adresse });
+    try {
+      await navigator.clipboard.writeText(texte + " " + adresse);
+      alert("Invitation copiée ✅ Colle-la dans un message.");
+    } catch (e) { prompt("Copie ce lien :", adresse); }
+  }
+
+  function ouvrir() {
+    const user = auth.currentUser;
+    if (!user || fond) return;
+    fond = creer("div");
+    fond.id = "fond-menu";
+    const tiroir = creer("div");
+    tiroir.id = "tiroir";
+    fond.append(tiroir);
+    fond.onclick = ev => { if (ev.target === fond) fermer(); };
+
+    const haut = creer("div", "haut-menu");
+    const croix = creer("button", "fermer", "✕");
+    croix.type = "button";
+    croix.onclick = fermer;
+    haut.append(creer("h2", "", "Menu"), croix);
+
+    const profil = creer("a", "ligne");
+    profil.href = "profil.html";
+    const rond = creer("div", "portrait-menu", "👤");
+    const nom = creer("div", "", user.displayName || "Mon profil");
+    const sous = creer("small", "", "Voir ton profil");
+    nom.append(sous);
+    profil.append(rond, nom);
+    getDoc(doc(db, "profils", user.uid)).then(f => {
+      const p = f.data();
+      if (!p) return;
+      nom.replaceChildren(p.nom || "Mon profil", sous);
+      if (p.photo) {
+        const img = creer("img");
+        img.src = p.photo;
+        img.alt = "";
+        rond.replaceChildren(img);
+      } else rond.textContent = Array.from(p.nom || "?")[0].toUpperCase();
+    }).catch(erreur);
+
+    const tuiles = creer("div", "tuiles");
+    tuiles.append(
+      lien("tuile", "💬", "Messages", "index.html"),
+      lien("tuile", "👥", "Ami(e)s", "membres.html"),
+      lien("tuile", "⭐", "Followers", "followers.html"),
+      lien("tuile", "🔖", "Enregistrements", "enregistres.html"),
+      lien("tuile", "💼", "Services", "services.html"),
+      lien("tuile", "🔔", "Notifications", "notifications.html"));
+
+    const sortir = question => { if (confirm(question)) return signOut(auth); };
+    tiroir.append(haut, profil,
+      action("🔁", "Changer de compte",
+        () => sortir("Te déconnecter pour te connecter à un autre compte ?")),
+      action("❤️", "Inviter des ami(e)s", inviter),
+      tuiles,
+      section("⚙️ Paramètres et confidentialité",
+        lien("ligne", "✏️", "Modifier mon profil", "profil.html"),
+        action("🔑", "Changer mon mot de passe", async () => {
+          if (!confirm("Recevoir un e-mail à " + user.email + " pour changer le mot de passe ?")) return;
+          await sendPasswordResetEmail(auth, user.email);
+          alert("E-mail envoyé ✅ Regarde aussi dans les spams.");
+        })),
+      section("❓ Aide et assistance",
+        lien("ligne", "📜", "Règles de la communauté", "regles.html")),
+      action("🚪", "Déconnexion", () => sortir("Voulez-vous vraiment vous déconnecter ?"), "quitter"));
+    document.body.append(fond);
+    history.pushState({ menu: true }, "");
+  }
+
+  const bouton = creer("button", "ouvrir-menu", "☰");
+  bouton.type = "button";
+  bouton.setAttribute("aria-label", "Ouvrir le menu");
+  bouton.onclick = ouvrir;
+  logo.after(bouton);
+}
