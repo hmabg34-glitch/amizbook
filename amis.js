@@ -44,11 +44,11 @@ onAuthStateChanged(getAuth(app), user => {
     const lien = liens.get(autre);
     const zone = el("div", "", "zone-amis");
     if (!lien)
-      zone.append(bouton("➕ Ajouter comme ami", () =>
+      zone.append(bouton("➕ Ajouter à mon cercle", () =>
         setDoc(ref, { membres: paire, de: moi, statut: "attente", date: serverTimestamp() })));
     else if (lien.statut === "accepte")
-      zone.append(el("span", "✅ Amis "), bouton("Retirer", async () => {
-        if (confirm("Retirer cet ami ?")) await deleteDoc(ref);
+      zone.append(el("span", "✅ Dans mon cercle"), bouton("Retirer", async () => {
+        if (confirm("Retirer cette personne de ton cercle ?")) await deleteDoc(ref);
       }, true));
     else if (lien.de === moi)
       zone.append(el("span", "⏳ Demande envoyée "), bouton("Annuler", () => deleteDoc(ref), true));
@@ -74,7 +74,7 @@ onAuthStateChanged(getAuth(app), user => {
     } else if (autreProfil && autreProfil !== moi) {
       const fiche = document.querySelector(".fiche");
       fiche.querySelector(".zone-amis")?.remove();
-      fiche.append(boutons(autreProfil));
+      (fiche.querySelector("[data-amis]") || fiche).prepend(boutons(autreProfil));
     }
   }
 

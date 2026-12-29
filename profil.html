@@ -9,15 +9,42 @@
   <link rel="apple-touch-icon" href="icone.png?v=12">
   <link rel="stylesheet" href="style.css?v=12">
   <style>
-    .avatar { width: 84px; height: 84px; border-radius: 50%; margin: 0 auto 10px; display: flex;
-      align-items: center; justify-content: center; font-size: 36px; font-weight: 700;
-      color: white; background: linear-gradient(135deg, #0a7bff, #0047d6); }
-    .fiche { text-align: center; }
-    .fiche h2 { margin: 4px 0; }
-    .fiche p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .fiche { text-align: center; padding: 0 0 16px; overflow: hidden; }
+    .couverture { position: relative; height: 150px; background: linear-gradient(135deg, #0a7bff, #0038b8);
+      background-size: cover; background-position: center; }
+    .changer { position: absolute; right: 10px; top: 10px; background: white; color: #06103a;
+      border-radius: 18px; padding: 7px 12px; font-size: 13px; font-weight: 600; }
+    .portrait { position: relative; width: 128px; margin: -64px auto 6px; }
+    .avatar { width: 128px; height: 128px; border-radius: 34px; border: 5px solid white; overflow: hidden;
+      display: flex; align-items: center; justify-content: center; font-size: 52px; font-weight: 700;
+      color: white; background: #0a66ff; box-shadow: 0 4px 16px #0a3a9a33; }
+    .vert { position: absolute; right: -3px; bottom: -3px; width: 24px; height: 24px; border-radius: 50%;
+      background: #31c24d; border: 4px solid white; }
+    .bulle { position: absolute; left: 50%; bottom: calc(100% - 12px); transform: translateX(-50%); z-index: 1;
+      width: max-content; max-width: 220px; background: white; border-radius: 16px; padding: 7px 13px;
+      font-size: 14px; box-shadow: 0 3px 12px #0003; }
+    .fiche h2 { margin: 6px 12px; font-size: 25px; overflow-wrap: anywhere; }
+    .fiche p { margin: 6px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .chiffres { display: flex; justify-content: center; gap: 10px; margin: 10px 14px; }
+    .chiffres div { min-width: 92px; background: #eef2fb; border-radius: 16px; padding: 8px 10px; font-size: 13px; }
+    .chiffres b { display: block; font-size: 21px; color: #0a55e8; }
+    .etiquettes { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 14px; }
+    .etiquettes span { background: #e6edfc; border-radius: 14px; padding: 6px 12px; font-size: 14px; font-weight: 600; }
+    .etiquettes span:empty { display: none; }
+    .rangee { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin: 12px 14px 0; }
+    .rangee .zone-amis { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+    .rangee button { margin: 0 !important; }
+    .onglets { display: flex; gap: 8px; margin: 14px 0 4px; }
+    .onglets button { flex: 1; background: white; color: #06103a; padding: 10px; box-shadow: 0 1px 4px #0001; }
+    .onglets button.actif { background: #0a63e8; color: white; }
+    #infos p { margin: 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #infos { margin-top: 12px; }
+    body[data-onglet="photos"] #fil .post:not(:has(img.photo-post:not([hidden]))) { display: none; }
+    body[data-onglet="infos"] #fil, body[data-onglet="infos"] #aucune,
+    body:not([data-onglet="infos"]) #infos { display: none; }
     #form { margin-top: 12px; }
     #form input, #form textarea { margin-top: 8px; }
-    .avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
     .choisir { display: block; margin-top: 10px; color: #0047d6; font-weight: 600; }
     [hidden] { display: none !important; }
     .post button[hidden] { display: none; }
@@ -45,12 +72,27 @@
   </header>
   <main>
     <div class="carte fiche">
-      <div id="avatar" class="avatar"></div>
+      <div id="couverture" class="couverture">
+        <label id="changer" class="changer" hidden>📷 Couverture
+          <input id="fond" type="file" accept="image/*" hidden>
+        </label>
+      </div>
+      <div class="portrait">
+        <div id="bulle" class="bulle" hidden></div>
+        <div id="avatar" class="avatar"></div>
+        <span id="vert" class="vert" hidden></span>
+      </div>
       <h2 id="vnom"></h2>
-      <p id="vmetier"></p>
-      <p id="vville"></p>
       <p id="vapropos"></p>
-      <button id="ecrire" hidden>✉️ Écrire</button>
+      <div class="etiquettes"><span id="vmetier"></span><span id="vville"></span></div>
+      <div class="chiffres">
+        <div id="camis" hidden><b id="namis">0</b>Mon cercle</div>
+        <div><b id="npub">0</b>Publications</div>
+      </div>
+      <div class="rangee" data-amis>
+        <button id="ecrire" hidden>💬 Message</button>
+        <button id="modifier" type="button" hidden>✏️ Modifier mon profil</button>
+      </div>
     </div>
     <form id="form" class="carte" hidden>
       <strong>Modifier mon profil</strong>
@@ -63,7 +105,12 @@
       <textarea id="apropos" rows="3" maxlength="300" placeholder="À propos de moi"></textarea>
       <button id="enregistrer">Enregistrer</button>
     </form>
-    <h3 id="titre-publications">Publications</h3>
+    <div class="onglets">
+      <button type="button" data-onglet="tout" class="actif">Tout</button>
+      <button type="button" data-onglet="photos">Photos</button>
+      <button type="button" data-onglet="infos">Infos</button>
+    </div>
+    <div id="infos" class="carte"></div>
     <div id="fil"></div>
     <p id="aucune" hidden>Aucune publication pour le moment.</p>
   </main>
@@ -78,7 +125,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
     import { getAuth, onAuthStateChanged, updateProfile }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc }
+    import { getFirestore, doc, getDoc, setDoc, collection, query, where, onSnapshot }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -131,7 +178,74 @@
       montrerAvatar(p.nom, photo);
       $("vmetier").textContent = p.metier ? "💼 " + p.metier : "";
       $("vville").textContent = p.ville ? "📍 " + p.ville : "";
-      $("vapropos").textContent = p.apropos || "";
+      // Une courte phrase s'affiche en bulle, un texte plus long sous le nom.
+      const phrase = p.apropos || "";
+      const courte = phrase && phrase.length <= 40 && !phrase.includes("\n");
+      $("bulle").textContent = courte ? phrase : "";
+      $("bulle").hidden = !courte;
+      $("vapropos").textContent = courte ? "" : phrase;
+      $("vapropos").hidden = courte || !phrase;
+      $("infos").replaceChildren(...[["👤 Nom", p.nom], ["💼 Métier", p.metier], ["📍 Ville", p.ville],
+        ["📝 À propos", p.apropos]].map(([titre, valeur]) => {
+        const ligne = document.createElement("p");
+        const b = document.createElement("strong");
+        b.textContent = titre + " : ";
+        ligne.append(b, valeur || "Non renseigné");
+        return ligne;
+      }));
+    }
+
+    function montrerCouverture(image) {
+      $("couverture").style.backgroundImage = image ? 'url("' + image + '")' : "";
+    }
+
+    // La couverture est recadrée, réduite, puis enregistrée tout de suite.
+    $("fond").onchange = async () => {
+      const fichier = $("fond").files[0];
+      $("fond").value = "";
+      const user = auth.currentUser;
+      if (!fichier || !user) return;
+      let donnees;
+      try {
+        const image = await createImageBitmap(fichier);
+        const toile = document.createElement("canvas");
+        toile.width = 900;
+        toile.height = 360;
+        const echelle = Math.max(900 / image.width, 360 / image.height);
+        const l = image.width * echelle, h = image.height * echelle;
+        toile.getContext("2d").drawImage(image, (900 - l) / 2, (360 - h) / 2, l, h);
+        donnees = toile.toDataURL("image/jpeg", .75);
+        if (donnees.length > 300000) donnees = toile.toDataURL("image/jpeg", .5);
+      } catch (e) { alert("Impossible de lire cette photo. Essaie une autre."); return; }
+      try {
+        await setDoc(doc(db, "couvertures", user.uid), { image: donnees });
+        montrerCouverture(donnees);
+      } catch (e) { alert("Erreur : " + e.code); }
+    };
+
+    for (const b of document.querySelectorAll(".onglets button")) b.onclick = () => {
+      document.body.dataset.onglet = b.dataset.onglet;
+      document.querySelectorAll(".onglets button").forEach(x => x.classList.toggle("actif", x === b));
+    };
+    $("modifier").onclick = () => {
+      $("form").hidden = !$("form").hidden;
+      if (!$("form").hidden) $("form").scrollIntoView({ behavior: "smooth" });
+    };
+    new MutationObserver(() => {
+      const n = $("fil").children.length;
+      $("npub").textContent = n >= 30 ? "30+" : n;
+    }).observe($("fil"), { childList: true });
+
+    // Point vert : visible sur son profil et sur celui des personnes de son cercle.
+    function suivrePresence(uid) {
+      let vu = 0;
+      const montrer = () => { $("vert").hidden = !(Date.now() - vu < 150000); };
+      onSnapshot(doc(db, "presence", uid), d => {
+        const v = d.data({ serverTimestamps: "estimate" });
+        vu = v ? v.vu.toMillis() : 0;
+        montrer();
+      }, e => console.error(e));
+      setInterval(montrer, 30000);
     }
 
     onAuthStateChanged(auth, async user => {
@@ -144,14 +258,25 @@
           ? user.displayName || user.email.split("@")[0].slice(0, 30)
           : "Membre" };
         afficher(p);
+        suivrePresence(uid);
+        getDoc(doc(db, "couvertures", uid)).then(c => montrerCouverture(c.data()?.image),
+          e => console.error(e));
+        if (moi) {
+          $("changer").hidden = $("modifier").hidden = $("camis").hidden = false;
+          onSnapshot(query(collection(db, "amis"), where("membres", "array-contains", uid)),
+            l => { $("namis").textContent = l.docs.filter(d => d.data().statut === "accepte").length; },
+            e => console.error(e));
+        }
         if (!moi) {
           $("ecrire").hidden = false;
           $("ecrire").onclick = () => location.href = "prive.html?u=" + encodeURIComponent(uid);
-          if (!fiche.exists()) $("vapropos").textContent = "Ce membre n'a pas encore rempli son profil.";
+          if (!fiche.exists()) {
+            $("vapropos").textContent = "Ce membre n'a pas encore rempli son profil.";
+            $("vapropos").hidden = false;
+          }
           return;
         }
         for (const champ of ["nom", "metier", "ville", "apropos"]) $(champ).value = p[champ] || "";
-        $("form").hidden = false;
       } catch (e) { alert("Erreur : " + e.code); }
     });
 
@@ -166,6 +291,8 @@
         await setDoc(doc(db, "profils", user.uid), p);
         await updateProfile(user, { displayName: p.nom });
         afficher(p);
+        $("form").hidden = true;
+        scrollTo(0, 0);
         alert("Profil enregistré ✅");
       } catch (e) { alert("Erreur : " + e.code); }
     };
