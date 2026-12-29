@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <title>AmizBook - Mon cercle</title>
+  <title>AmizBook - Ami(e)s</title>
   <link rel="icon" href="icone.png?v=12">
   <link rel="stylesheet" href="style.css?v=12">
   <style>
@@ -55,14 +55,14 @@
   <main>
     <div class="tete">
       <button id="retour" aria-label="Retour">‹</button>
-      <h2>Mon cercle</h2>
+      <h2>Ami(e)s</h2>
       <button id="loupe" aria-label="Rechercher">🔍</button>
     </div>
     <input id="recherche" type="search" placeholder="Nom, métier ou ville" hidden>
     <div class="choix">
       <button id="v-ligne" data-vue="ligne"></button>
       <button id="v-suggestions" data-vue="suggestions"><b>✨</b>Découvrir</button>
-      <button id="v-amis" data-vue="amis"><b>0</b>Mon cercle</button>
+      <button id="v-amis" data-vue="amis"><b>0</b>Ami(e)s</button>
     </div>
     <h3 id="titre"></h3>
     <div id="liste"></div>
@@ -158,7 +158,7 @@
           statut: "attente", date: serverTimestamp() })),
         bouton("Retirer", () => { caches.add(autre); dessiner(); }, true)];
       if (lien.statut === "accepte") return [ecrire(autre), bouton("Retirer", async () => {
-        if (confirm("Retirer cette personne de ton cercle ?")) await deleteDoc(ref);
+        if (confirm("Retirer cet(te) ami(e) ?")) await deleteDoc(ref);
       }, true)];
       if (lien.de === moi) return [bouton("Annuler la demande", () => deleteDoc(ref), true)];
       return [bouton("🤝 Accepter", () => updateDoc(ref, { statut: "accepte" })),
@@ -203,7 +203,7 @@
     function dessiner() {
       const connectes = amis().filter(enLigne);
       $("v-ligne").replaceChildren(el("b", "", String(connectes.length)), "Présents");
-      $("v-amis").replaceChildren(el("b", "", String(amis().length)), "Mon cercle");
+      $("v-amis").replaceChildren(el("b", "", String(amis().length)), "Ami(e)s");
       for (const b of document.querySelectorAll(".choix button"))
         b.classList.toggle("actif", b.dataset.vue === vue);
 
@@ -215,8 +215,8 @@
       };
       const [titre, liste, vide] = {
         invitations: ["Demandes reçues (" + invitations().length + ")", invitations(), "Aucune demande pour le moment."],
-        ligne: ["Présents (" + connectes.length + ")", connectes, "Personne de ton cercle n'est en ligne pour le moment."],
-        amis: ["Mon cercle (" + amis().length + ")", amis(), "Ton cercle est vide. Touche Découvrir."],
+        ligne: ["Présents (" + connectes.length + ")", connectes, "Aucun(e) ami(e) en ligne pour le moment."],
+        amis: ["Ami(e)s (" + amis().length + ")", amis(), "Tu n'as pas encore d'ami(e). Touche Découvrir."],
         suggestions: ["Découvrir", [...profils.keys()].filter(uid => uid !== moi && !caches.has(uid) &&
           (!liens.has(uid) || (liens.get(uid).statut === "attente" && liens.get(uid).de === moi))),
           "Personne à découvrir pour le moment."]

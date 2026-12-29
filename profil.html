@@ -86,7 +86,7 @@
       <p id="vapropos"></p>
       <div class="etiquettes"><span id="vmetier"></span><span id="vville"></span></div>
       <div class="chiffres">
-        <div id="camis" hidden><b id="namis">0</b>Mon cercle</div>
+        <div id="camis" hidden><b id="namis">0</b>Ami(e)s</div>
         <div><b id="npub">0</b>Publications</div>
       </div>
       <div class="rangee" data-amis>
@@ -236,7 +236,7 @@
       $("npub").textContent = n >= 30 ? "30+" : n;
     }).observe($("fil"), { childList: true });
 
-    // Point vert : visible sur son profil et sur celui des personnes de son cercle.
+    // Point vert : visible sur son profil et sur celui de ses ami(e)s.
     function suivrePresence(uid) {
       let vu = 0;
       const montrer = () => { $("vert").hidden = !(Date.now() - vu < 150000); };

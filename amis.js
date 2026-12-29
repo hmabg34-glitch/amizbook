@@ -44,11 +44,11 @@ onAuthStateChanged(getAuth(app), user => {
     const lien = liens.get(autre);
     const zone = el("div", "", "zone-amis");
     if (!lien)
-      zone.append(bouton("➕ Ajouter à mon cercle", () =>
+      zone.append(bouton("➕ Ajouter comme ami(e)", () =>
         setDoc(ref, { membres: paire, de: moi, statut: "attente", date: serverTimestamp() })));
     else if (lien.statut === "accepte")
-      zone.append(el("span", "✅ Dans mon cercle"), bouton("Retirer", async () => {
-        if (confirm("Retirer cette personne de ton cercle ?")) await deleteDoc(ref);
+      zone.append(el("span", "✅ Ami(e)s"), bouton("Retirer", async () => {
+        if (confirm("Retirer cet(te) ami(e) ?")) await deleteDoc(ref);
       }, true));
     else if (lien.de === moi)
       zone.append(el("span", "⏳ Demande envoyée "), bouton("Annuler", () => deleteDoc(ref), true));
