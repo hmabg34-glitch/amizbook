@@ -13,7 +13,8 @@
 <body>
   <main class="accueil">
     <img src="logo.png?v=12" alt="AmizBook">
-    <input id="email" type="email" autocomplete="username" placeholder="Adresse e-mail">
+    <input id="email" type="text" autocomplete="username" placeholder="Adresse e-mail ou numéro de téléphone">
+    <input id="nom" type="text" maxlength="30" autocomplete="name" placeholder="Ton nom (visible par les membres)" hidden>
     <input id="mdp" type="password" autocomplete="current-password" placeholder="Mot de passe (6 caractères min.)">
     <button id="connecter">Se connecter</button>
     <button id="inscrire" class="leger">Créer un compte</button>
@@ -22,10 +23,18 @@
     <p style="font-size:14px;color:#6b7494">En créant un compte, tu acceptes les
       <a href="regles.html" style="color:#0047d6">règles de la communauté</a>.</p>
   </main>
+  <div id="question" hidden style="position:fixed;inset:0;background:#0008;z-index:10">
+    <div style="position:absolute;left:0;right:0;bottom:0;background:white;color:#06103a;padding:20px;border-radius:24px 24px 0 0;text-align:center">
+      <h2 style="margin:0 0 6px">Enregistrer ce compte ?</h2>
+      <p>Il apparaîtra dans « Changer de compte » sur ce téléphone. Le mot de passe n'est pas enregistré.</p>
+      <button id="oui">Enregistrer</button>
+      <button id="plustard" class="leger">Plus tard</button>
+    </div>
+  </div>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
     import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-      sendPasswordResetEmail }
+      sendPasswordResetEmail, updateProfile, signOut }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
     const firebaseConfig = {
@@ -40,43 +49,119 @@
     const auth = getAuth(initializeApp(firebaseConfig));
     const $ = id => document.getElementById(id);
 
+    // Un numéro devient un identifiant interne : example.com ne reçoit aucun e-mail.
+    const TEL = "@tel.example.com";
+    function numero(saisie) {
+      let n = saisie.replace(/[\s.\-()]/g, "");
+      let international = false;
+      if (n.startsWith("+")) { n = n.slice(1); international = true; }
+      else if (n.startsWith("00")) { n = n.slice(2); international = true; }
+      if (!/^\d{8,15}$/.test(n)) return null;
+      // Bénin : 01XXXXXXXX (les anciens numéros à 8 chiffres reçoivent « 01 »).
+      if (/^229\d{8}$/.test(n)) return "22901" + n.slice(3);
+      if (international || /^22901\d{8}$/.test(n)) return n;
+      if (/^01\d{8}$/.test(n)) return "229" + n;
+      if (/^\d{8}$/.test(n)) return "22901" + n;
+      return null;
+    }
+    const identifiant = () => {
+      const s = $("email").value.trim();
+      if (s.includes("@")) return s;
+      const n = numero(s);
+      return n ? n + TEL : null;
+    };
+    const INVALIDE = "Écris une adresse e-mail ou un numéro valide (ex. : 01 97 00 00 00, ou +228… hors Bénin).";
+    const MESSAGES = {
+      "auth/email-already-in-use": "Ce compte existe déjà : touche « Se connecter ».",
+      "auth/invalid-credential": "Identifiant ou mot de passe incorrect.",
+      "auth/weak-password": "Mot de passe trop court (6 caractères minimum).",
+      "auth/missing-password": "Écris ton mot de passe."
+    };
+    const dire = e => $("info").textContent = MESSAGES[e.code] || "Erreur : " + e.code;
+
+    // Proposer d'enregistrer le compte s'il ne l'est pas encore sur ce téléphone.
+    function proposer(user) {
+      let liste = [];
+      try { liste = JSON.parse(localStorage.getItem("comptes")) || []; } catch (e) {}
+      if (liste.some(c => c.email === user.email)) return Promise.resolve();
+      return new Promise(fini => {
+        $("question").hidden = false;
+        $("oui").onclick = () => {
+          liste.push({ email: user.email, nom: user.displayName || "" });
+          try { localStorage.setItem("comptes", JSON.stringify(liste)); } catch (e) {}
+          fini();
+        };
+        $("plustard").onclick = fini;
+      });
+    }
+
     // Compte choisi dans le menu « Changer de compte ».
     try {
       const choisi = sessionStorage.getItem("compte_choisi");
       if (choisi) {
-        $("email").value = choisi;
+        $("email").value = choisi.endsWith(TEL) ? "+" + choisi.split("@")[0] : choisi;
         $("info").textContent = "Écris le mot de passe de ce compte.";
         sessionStorage.removeItem("compte_choisi");
       }
     } catch (e) {}
 
-    async function valider(action) {
+    let occupe = false;
+    async function entrer(creation) {
+      if (occupe) return;
+      const id = identifiant();
+      if (!id) return void ($("info").textContent = INVALIDE);
+      const tel = id.endsWith(TEL);
+      const nom = $("nom").value.trim().slice(0, 30);
+      if (creation && tel && !nom) {
+        $("nom").hidden = false;
+        $("nom").focus();
+        return void ($("info").textContent = "Écris ton nom, puis touche « Créer un compte ».");
+      }
+      occupe = true;
       try {
-        await action(auth, $("email").value.trim(), $("mdp").value);
+        const action = creation ? createUserWithEmailAndPassword : signInWithEmailAndPassword;
+        const { user } = await action(auth, id, $("mdp").value);
+        // Sans nom, l'application afficherait le numéro aux autres membres.
+        if (tel && !user.displayName) {
+          if (!nom) {
+            await signOut(auth);
+            $("nom").hidden = false;
+            occupe = false;
+            return void ($("info").textContent = "Écris ton nom, puis touche « Se connecter ».");
+          }
+          try { await updateProfile(user, { displayName: nom }); }
+          catch (e) { await signOut(auth); throw e; }
+        }
+        await proposer(user);
         location.href = "index.html";
       } catch (e) {
-        $("info").textContent = "Erreur : " + e.code;
+        occupe = false;
+        dire(e);
       }
     }
 
+    $("email").oninput = () => {
+      const s = $("email").value.trim();
+      $("nom").hidden = s.includes("@") || !numero(s);
+    };
+
     $("oubli").onclick = async ev => {
       ev.preventDefault();
-      const email = $("email").value.trim();
-      if (!email) {
-        $("info").textContent = "Écris d'abord ton adresse e-mail en haut.";
-        return;
-      }
+      const id = identifiant();
+      if (!id) return void ($("info").textContent = "Écris d'abord ton adresse e-mail en haut.");
+      if (id.endsWith(TEL))
+        return void ($("info").textContent = "Avec un numéro, le mot de passe ne peut pas être récupéré pour l'instant.");
       try {
         auth.languageCode = "fr";
-        await sendPasswordResetEmail(auth, email);
+        await sendPasswordResetEmail(auth, id);
         $("info").textContent = "Si un compte existe pour cette adresse, un e-mail vient d'être envoyé. Regarde aussi dans les spams.";
       } catch (e) {
-        $("info").textContent = "Erreur : " + e.code;
+        dire(e);
       }
     };
 
-    $("inscrire").onclick = () => valider(createUserWithEmailAndPassword);
-    $("connecter").onclick = () => valider(signInWithEmailAndPassword);
+    $("inscrire").onclick = () => entrer(true);
+    $("connecter").onclick = () => entrer(false);
   </script>
 </body>
 </html>

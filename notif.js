@@ -50,7 +50,11 @@ const depuis = (ref, t) => query(ref, where("date", ">", Timestamp.fromMillis(t)
   orderBy("date", "desc"), limit(50));
 const erreur = e => console.error(e);
 
-// Comptes déjà utilisés sur ce téléphone (jamais les mots de passe).
+// Un compte créé avec un numéro a un identifiant interne « numéro@tel.example.com ».
+const estNumero = email => email.endsWith("@tel.example.com");
+const lisible = email => estNumero(email) ? "+" + email.split("@")[0] : email;
+
+// Comptes enregistrés sur ce téléphone (jamais les mots de passe).
 const comptes = () => {
   try { return JSON.parse(localStorage.getItem("comptes")) || []; }
   catch (e) { return []; }
@@ -61,8 +65,8 @@ const garderComptes = liste => {
 function retenir(compte) {
   const liste = comptes();
   const i = liste.findIndex(c => c.email === compte.email);
-  if (i < 0) liste.push(compte);
-  else liste[i] = { ...liste[i], ...compte };
+  if (i < 0) return;
+  liste[i] = { ...liste[i], ...compte };
   garderComptes(liste);
 }
 
@@ -251,15 +255,15 @@ if (logo) {
       if (!autres.length)
         boite.append(creer("small", "", "Aucun autre compte enregistré sur ce téléphone."));
       for (const c of autres) {
-        const rond = creer("div", "portrait-menu", Array.from(c.nom || c.email)[0].toUpperCase());
+        const rond = creer("div", "portrait-menu", Array.from(c.nom || lisible(c.email))[0].toUpperCase());
         if (c.photo) {
           const img = creer("img");
           img.src = c.photo;
           img.alt = "";
           rond.replaceChildren(img);
         }
-        const nom = creer("div", "", c.nom || c.email.split("@")[0]);
-        nom.append(creer("small", "", c.email));
+        const nom = creer("div", "", c.nom || lisible(c.email).split("@")[0]);
+        nom.append(creer("small", "", lisible(c.email)));
         const choisir = creer("button", "ligne");
         choisir.type = "button";
         choisir.append(rond, nom);
@@ -268,7 +272,7 @@ if (logo) {
         oter.type = "button";
         oter.setAttribute("aria-label", "Retirer ce compte de la liste");
         oter.onclick = () => {
-          if (!confirm("Retirer " + c.email + " de la liste ? Le compte n'est pas supprimé.")) return;
+          if (!confirm("Retirer " + lisible(c.email) + " de la liste ? Le compte n'est pas supprimé.")) return;
           garderComptes(comptes().filter(x => x.email !== c.email));
           remplir();
         };
@@ -336,6 +340,8 @@ if (logo) {
       section("⚙️ Paramètres et confidentialité",
         lien("ligne", "✏️", "Modifier mon profil", "profil.html"),
         action("🔑", "Changer mon mot de passe", async () => {
+          if (estNumero(user.email))
+            return alert("Avec un numéro, le changement de mot de passe n'est pas encore disponible.");
           if (!confirm("Recevoir un e-mail à " + user.email + " pour changer le mot de passe ?")) return;
           await sendPasswordResetEmail(auth, user.email);
           alert("E-mail envoyé ✅ Regarde aussi dans les spams.");
