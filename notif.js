@@ -50,12 +50,33 @@ const depuis = (ref, t) => query(ref, where("date", ">", Timestamp.fromMillis(t)
   orderBy("date", "desc"), limit(50));
 const erreur = e => console.error(e);
 
+// Comptes déjà utilisés sur ce téléphone (jamais les mots de passe).
+const comptes = () => {
+  try { return JSON.parse(localStorage.getItem("comptes")) || []; }
+  catch (e) { return []; }
+};
+const garderComptes = liste => {
+  try { localStorage.setItem("comptes", JSON.stringify(liste)); } catch (e) {}
+};
+function retenir(compte) {
+  const liste = comptes();
+  const i = liste.findIndex(c => c.email === compte.email);
+  if (i < 0) liste.push(compte);
+  else liste[i] = { ...liste[i], ...compte };
+  garderComptes(liste);
+}
+
 let arrets = [];
 onAuthStateChanged(getAuth(app), user => {
   arrets.forEach(a => a());
   arrets = [];
   if (!user) return;
   const moi = user.uid;
+  retenir({ email: user.email });
+  getDoc(doc(db, "profils", moi)).then(f => {
+    const p = f.data();
+    retenir({ email: user.email, nom: p?.nom || user.displayName || "", photo: p?.photo || "" });
+  }).catch(erreur);
 
   // « En ligne » : un signe de vie par minute tant que l'application est à l'écran.
   const signaler = () => {
@@ -163,6 +184,9 @@ if (logo) {
     #tiroir .portrait-menu img { width: 100%; height: 100%; object-fit: cover; }
     #tiroir small { display: block; font-weight: 400; color: #6b7494; }
     #tiroir summary { padding: 14px 4px; font-weight: 700; border-top: 1px solid #cfd8ef; cursor: pointer; }
+    #tiroir .compte { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+    #tiroir .compte .ligne { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    #tiroir .oter { background: none; color: #6b7494; padding: 8px; }
     #tiroir .quitter { color: #d11a2a; margin-top: 6px; }`;
   document.head.append(css);
 
@@ -212,6 +236,52 @@ if (logo) {
     } catch (e) { prompt("Copie ce lien :", adresse); }
   }
 
+  // La page de connexion reçoit l'adresse choisie ; le mot de passe reste demandé.
+  async function aller(email) {
+    try { sessionStorage.setItem("compte_choisi", email); } catch (e) {}
+    await signOut(auth);
+    location.href = "Connexion.html";
+  }
+  function listeComptes(user) {
+    const boite = creer("div");
+    boite.hidden = true;
+    const remplir = () => {
+      const autres = comptes().filter(c => c.email !== user.email);
+      boite.replaceChildren();
+      if (!autres.length)
+        boite.append(creer("small", "", "Aucun autre compte enregistré sur ce téléphone."));
+      for (const c of autres) {
+        const rond = creer("div", "portrait-menu", Array.from(c.nom || c.email)[0].toUpperCase());
+        if (c.photo) {
+          const img = creer("img");
+          img.src = c.photo;
+          img.alt = "";
+          rond.replaceChildren(img);
+        }
+        const nom = creer("div", "", c.nom || c.email.split("@")[0]);
+        nom.append(creer("small", "", c.email));
+        const choisir = creer("button", "ligne");
+        choisir.type = "button";
+        choisir.append(rond, nom);
+        choisir.onclick = () => aller(c.email).catch(e => alert("Erreur : " + e.code));
+        const oter = creer("button", "oter", "✕");
+        oter.type = "button";
+        oter.setAttribute("aria-label", "Retirer ce compte de la liste");
+        oter.onclick = () => {
+          if (!confirm("Retirer " + c.email + " de la liste ? Le compte n'est pas supprimé.")) return;
+          garderComptes(comptes().filter(x => x.email !== c.email));
+          remplir();
+        };
+        const ligne = creer("div", "compte");
+        ligne.append(choisir, oter);
+        boite.append(ligne);
+      }
+      boite.append(action("➕", "Utiliser un autre compte", () => aller("")));
+    };
+    remplir();
+    return boite;
+  }
+
   function ouvrir() {
     const user = auth.currentUser;
     if (!user || fond) return;
@@ -257,9 +327,10 @@ if (logo) {
       lien("tuile", "🔔", "Notifications", "notifications.html"));
 
     const sortir = question => { if (confirm(question)) return signOut(auth); };
+    const autres = listeComptes(user);
     tiroir.append(haut, profil,
-      action("🔁", "Changer de compte",
-        () => sortir("Te déconnecter pour te connecter à un autre compte ?")),
+      action("🔁", "Changer de compte", () => { autres.hidden = !autres.hidden; }),
+      autres,
       action("❤️", "Inviter des ami(e)s", inviter),
       tuiles,
       section("⚙️ Paramètres et confidentialité",

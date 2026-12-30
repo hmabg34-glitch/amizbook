@@ -13,8 +13,8 @@
 <body>
   <main class="accueil">
     <img src="logo.png?v=12" alt="AmizBook">
-    <input id="email" type="email" placeholder="Adresse e-mail">
-    <input id="mdp" type="password" placeholder="Mot de passe (6 caractères min.)">
+    <input id="email" type="email" autocomplete="username" placeholder="Adresse e-mail">
+    <input id="mdp" type="password" autocomplete="current-password" placeholder="Mot de passe (6 caractères min.)">
     <button id="connecter">Se connecter</button>
     <button id="inscrire" class="leger">Créer un compte</button>
     <p><a id="oubli" href="#" style="color:#0047d6">Mot de passe oublié ?</a></p>
@@ -39,6 +39,16 @@
 
     const auth = getAuth(initializeApp(firebaseConfig));
     const $ = id => document.getElementById(id);
+
+    // Compte choisi dans le menu « Changer de compte ».
+    try {
+      const choisi = sessionStorage.getItem("compte_choisi");
+      if (choisi) {
+        $("email").value = choisi;
+        $("info").textContent = "Écris le mot de passe de ce compte.";
+        sessionStorage.removeItem("compte_choisi");
+      }
+    } catch (e) {}
 
     async function valider(action) {
       try {

@@ -25,7 +25,6 @@
   <header>
     <img src="icone.png?v=12" alt="">
     <strong>AMIZ<b>BOOK</b></strong>
-    <button id="sortir" class="leger">Quitter</button>
   </header>
   <main>
     <div id="conversations"></div>
@@ -39,7 +38,7 @@
   </nav>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-    import { getAuth, onAuthStateChanged, signOut }
+    import { getAuth, onAuthStateChanged }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, collection, query, where, onSnapshot }
       from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
@@ -119,9 +118,7 @@
         l => { docs = l.docs; dessiner().catch(erreur); }, erreur);
     });
 
-    $("sortir").onclick = () => {
-      if (confirm("Voulez-vous vraiment vous déconnecter ?")) signOut(auth);
-    };
+
   </script>
   <script type="module" src="notif.js"></script>
 </body>
